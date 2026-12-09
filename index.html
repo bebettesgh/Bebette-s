@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bebette's — Prototype</title>
+<meta name="claude:search" content="A clickable prototype of Bebette's food ordering platform: ten menu categories with options and prices per variant, build-your-own breakfast, salad and sandwich, bulk meals with 72-hour pre-order, a daily lunch menu, timed promos and a store. Orders go through availability checks, a 30-minute payment window, screenshot upload, admin verification and live tracking. Includes Taste Atlas pop-up dinner bookings with 8 to 12 seats and a back office to run it all. Warm tomato red, cocoa and marigold.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: warm, generous Accra kitchen with a premium supper-club side
+   IDEA: a laminated chop-bar menu board you can order straight from, plus a passport for Taste Atlas
+   PICTURE: illustrated dishes per item; a plate-as-globe for Taste Atlas
+   COLOUR and TYPE: tomato red, cocoa, marigold accent; Rubik + Inter
+   LAYOUT: sticky header, red hero, category tiles, horizontal rows, bottom sheets for choosing and paying */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#170d0a);--ink:light-dark(#2a1712,#f8ece6);--mute:light-dark(#6d5650,#c9b2aa);--red:#d6402b;--redk:light-dark(#b8321f,#ff8a73);--cocoa:#2a1712;--gold:#f4b41a;--card:light-dark(#fff7f2,#23140f);--line:light-dark(#efdcd3,#3a241d);--ok:light-dark(#1f7a3a,#6fd48f);--warn:light-dark(#8a5200,#f4b41a);--sel:light-dark(#fdebe7,#3a1912)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Rubik,system-ui,sans-serif;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,50px);font-weight:800}h2{font-size:clamp(24px,3.2vw,34px);font-weight:800}h3{font-size:18px;font-weight:700}
+.band{padding:clamp(24px,4vw,52px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+a{color:var(--redk)}
+.btn{min-height:44px;padding:10px 18px;border-radius:999px;border:0;background:var(--red);color:#fff;font-weight:600;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+.btn.alt{background:var(--gold);color:#2a1712}.btn.ghost{background:transparent;color:inherit;border:2px solid currentColor}.btn.dark{background:var(--cocoa);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.note{font-size:13px;color:var(--mute)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+html{scroll-padding-top:120px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.top{background:var(--gold);color:#2a1712;font-size:14px;padding:6px max(5vw,16px);display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.seg2{display:inline-flex;background:#2a171218;border-radius:999px;padding:3px}
+.seg2 button{border:0;background:none;padding:6px 14px;min-height:36px;border-radius:999px;font-weight:600;cursor:pointer;color:#2a1712}
+.seg2 button[aria-pressed=true]{background:#2a1712;color:#fff}
+.hd{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
+.hd .wrap{display:flex;align-items:center;gap:10px;padding:10px max(5vw,16px);flex-wrap:wrap;max-width:none}
+.logo{font:800 26px Rubik,sans-serif;color:var(--ink);text-decoration:none;letter-spacing:-.5px}.logo b{color:var(--red)}
+.nav{display:flex;gap:2px}.nav a{padding:10px 12px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:500;flex:none}.nav a:hover{background:var(--card)}
+.srch{flex:1 1 200px;max-width:340px;margin-left:auto;min-height:44px;padding:10px 16px;border-radius:999px;border:2px solid var(--line);background:var(--card)}
+.ib{min-height:44px;min-width:44px;border-radius:999px;border:2px solid var(--line);background:var(--bg);display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;cursor:pointer;font-weight:600;text-decoration:none;color:var(--ink)}
+.ib svg{width:20px;height:20px}.ib .ct{background:var(--red);color:#fff;border-radius:999px;font-size:13px;padding:0 7px}
+@media(max-width:760px){.nav{order:10;width:100%;overflow-x:auto}.srch{order:9;max-width:none;flex-basis:100%;margin:0}.tools{margin-left:auto}}
+
+.pic{display:block;width:100%;height:auto;aspect-ratio:4/3}
+.hero{background:var(--red);color:#fff}.hero .hg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:center}
+.hero p{color:#ffe9e2;font-size:18px;max-width:46ch}.hero .bd{background:var(--gold)}
+.hero svg{width:100%;height:auto;max-height:400px}
+@media(max-width:760px){.hero .hg{grid-template-columns:1fr}.hero svg{max-height:260px}}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.qa{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding-block:20px 0}
+.qa a,.qa button{min-height:64px;border-radius:16px;border:2px solid var(--line);background:var(--card);font:700 16px Rubik,sans-serif;display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink);cursor:pointer;padding:10px;text-align:center}
+.qa :first-child{background:var(--cocoa);color:#fff;border-color:var(--cocoa)}
+@media(max-width:600px){.qa{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sh{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(46%,180px),1fr));gap:12px}
+.tile{position:relative;border-radius:16px;overflow:hidden;color:#fff;display:block;text-decoration:none}
+.tile span{position:absolute;inset:auto 0 0 0;padding:30px 12px 10px;background:linear-gradient(transparent,#000b);font:700 16px Rubik,sans-serif}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:14px}
+.row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(220px,270px);gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}.row>*{scroll-snap-align:start}
+.card{display:flex;flex-direction:column;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:16px;overflow:hidden;padding:0;cursor:pointer;color:var(--ink)}
+.card .cb{padding:12px 14px 14px;display:grid;gap:4px}
+.card .cd{color:var(--mute);font-size:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cp{font-weight:700;display:flex;gap:8px;flex-wrap:wrap;align-items:center}s{color:var(--mute);font-weight:400}
+.bd{font-size:13px;font-weight:600;border-radius:6px;padding:2px 8px;background:var(--gold);color:#2a1712;white-space:nowrap;display:inline-block}
+.bd.off{background:var(--line);color:var(--mute)}.bd.hot{background:var(--red);color:#fff}.bd.ok{background:light-dark(#dcf2e2,#1c3a25);color:var(--ok)}
+.card.dim .pic{filter:grayscale(.85) opacity(.55)}
+.boxp{border:2px solid var(--line);border-radius:16px;padding:16px;background:var(--card);margin:14px 0}.boxp.hl{border-color:var(--gold)}
+.back{display:inline-block;margin-bottom:10px;font-weight:600;text-decoration:none}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:8px 14px;border-radius:12px;border:2px solid var(--line);background:var(--bg);cursor:pointer;font-weight:500;text-align:left;color:var(--ink)}
+.chip[aria-pressed=true]{border-color:var(--red);background:var(--sel)}
+.chip:disabled{opacity:.5;cursor:not-allowed;text-decoration:line-through}
+
+.sheet{position:fixed;inset:0;z-index:50;display:none;background:#000a;align-items:flex-end;justify-content:center}.sheet.on{display:flex}
+.panel{background:var(--bg);width:min(680px,100%);max-height:94vh;overflow:auto;border-radius:22px 22px 0 0;padding:18px max(4vw,18px) 0;animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+@media(min-width:760px){.sheet{align-items:center}.panel{border-radius:22px}}
+.x{float:right;width:44px;height:44px;border-radius:50%;border:0;background:var(--line);font-size:22px;cursor:pointer;margin-left:10px}
+.gal{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:16px;margin:12px 0 4px}.gal>div{flex:0 0 100%;scroll-snap-align:start}
+.qty{display:inline-flex;align-items:center;gap:8px}.qty button{width:44px;height:44px;border-radius:50%;border:0;background:var(--line);font-size:20px;font-weight:700;cursor:pointer}.qty span{min-width:22px;text-align:center;font-weight:700}
+.f{display:grid;gap:6px;margin:14px 0}.f>label,.lbl{font-weight:600;font-size:15px}
+.f input,.f select,.f textarea{min-height:44px;padding:10px 12px;border:2px solid var(--line);border-radius:12px;background:var(--card);width:100%}
+.err{color:var(--redk);font-size:14px;font-weight:600;margin:6px 0}.err:empty{display:none}
+.og{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:8px}
+.opt{display:flex;gap:10px;align-items:center;min-height:44px;padding:8px 12px;border:2px solid var(--line);border-radius:12px;cursor:pointer;background:var(--bg)}
+.opt:has(input:checked){border-color:var(--red);background:var(--sel)}.opt input{width:20px;height:20px;accent-color:var(--red);flex:none}.opt .pr{margin-left:auto;white-space:nowrap;color:var(--mute);font-size:14px}
+.foot{position:sticky;bottom:0;background:var(--bg);padding:12px 0 18px;margin-top:12px;border-top:1px solid var(--line);display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.tot{font:800 24px Rubik,sans-serif;white-space:nowrap}
+.it{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px dashed var(--line);align-items:center}
+.it.rm{opacity:.5;text-decoration:line-through}
+.cartbar{position:fixed;left:0;right:0;bottom:12px;z-index:30;display:none;padding:0 16px}.cartbar.on{display:block}
+.cartbar button{width:100%;max-width:640px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;min-height:56px;padding:10px 22px;border-radius:999px;border:0;background:var(--cocoa);color:#fff;font-weight:600;box-shadow:0 10px 30px #0005;cursor:pointer}
+.cartbar b{color:var(--gold)}
+
+.steps{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:4px;margin:16px 0 6px}.steps i{height:8px;border-radius:4px;background:var(--line)}.steps i.on{background:var(--red)}
+.stlab{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:4px;font-size:13px;color:var(--mute)}
+.tl{list-style:none;padding:0;margin:0}.tl li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 0;border-bottom:1px solid var(--line)}.tl time{font-size:13px;color:var(--mute);white-space:nowrap}
+.wa{background:light-dark(#e3f5e7,#16301d);border-radius:14px 14px 14px 4px;padding:10px 14px;margin:8px 0;max-width:540px;font-size:15px;white-space:pre-line}
+.cdn{font:800 26px Rubik,sans-serif;color:var(--redk)}
+.two{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px;align-items:start}@media(max-width:860px){.two{grid-template-columns:1fr}}
+.stars button{font-size:28px;background:none;border:0;cursor:pointer;color:var(--line);min-width:44px;min-height:44px}.stars button.on{color:var(--gold)}
+.proof{max-width:180px;border-radius:10px;border:1px solid var(--line);display:block;margin:8px 0}
+
+.atl{background:var(--cocoa);color:#f8ece6}.atl .note{color:#c9b2aa}.atl a{color:var(--gold)}
+.evg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:16px;margin-top:20px}
+.evc{border:1px solid #ffffff2a;border-radius:18px;padding:18px;display:grid;gap:8px;background:#ffffff0a;color:#f8ece6}
+.seats{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.seats i{width:18px;height:18px;border-radius:50%;border:2px solid var(--gold)}.seats i.f{background:var(--gold)}
+.course{display:grid;grid-template-columns:52px minmax(0,1fr);gap:2px 14px;padding:16px 0;border-bottom:1px solid #ffffff22}.course b{font:800 30px Rubik,sans-serif;color:var(--gold);grid-row:span 3}
+.course p{margin:0;color:#e6cfc6}.bkbox{background:var(--bg);color:var(--ink);border-radius:20px;padding:20px}
+
+.atabs{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px;margin:14px 0}.atabs .chip{flex:none}
+.oc{border:1px solid var(--line);border-radius:16px;padding:14px 16px;background:var(--card);margin-bottom:14px}
+.oc>header{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+table.t{width:100%;border-collapse:collapse;font-size:15px}.t th,.t td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle}.t th{font-size:13px;color:var(--mute);font-weight:600}.t td.n{text-align:right;white-space:nowrap}
+.t input[type=number]{width:96px;min-height:40px;padding:6px 8px;border:2px solid var(--line);border-radius:10px;background:var(--bg)}
+.sw{width:24px;height:24px;accent-color:var(--ok)}
+.st{font-size:13px;font-weight:600}.st.ok{color:var(--ok)}.st.no{color:var(--redk)}.st.w{color:var(--warn)}
+.tin{flex:1 1 200px;max-width:320px;min-height:44px;padding:10px 16px;border-radius:999px;border:2px solid var(--line);background:var(--card)}
+.toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--cocoa);color:#fff;padding:12px 18px;border-radius:12px;z-index:60;display:none;max-width:90vw}
+details{border-bottom:1px solid var(--line);padding:12px 0}summary{font-weight:600;cursor:pointer;min-height:32px}details p{margin:8px 0 0;color:var(--mute)}
+footer{background:var(--cocoa);color:#c9b2aa;font-size:14px}footer .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:18px}footer a{color:#f8ece6}footer strong{color:#fff;display:block;margin-bottom:4px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').querySelector('thead tr')?.cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="top"><span>Clickable prototype · sample menu, prices and contacts</span>
+  <span class="seg2" role="group" aria-label="View as"><button data-act="mode" data-m="cust" aria-pressed="true">Customer site</button><button data-act="mode" data-m="admin" aria-pressed="false">Bebette's admin</button></span></div>
+<header class="hd"><div class="wrap">
+  <a class="logo" href="#home">Bebette's<b>.</b></a>
+  <nav class="nav" aria-label="Main"><a href="#home">Menu</a><a href="#c-lunch">Today's lunch</a><a href="#atlas">Taste Atlas</a><a href="#track">Track my order</a><a href="#faq">FAQ</a></nav>
+  <input class="srch" id="srch" type="search" placeholder="Search meals, cakes, drinks…" aria-label="Search">
+  <span class="tools" style="display:flex;gap:8px">
+   <button class="ib" data-act="chat" aria-label="WhatsApp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8.5 8.5 0 0 1-12.6 7.4L3 21l1.6-5.2A8.5 8.5 0 1 1 21 12z"/></svg>WhatsApp</button>
+   <button class="ib" data-act="cart" aria-label="Cart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 4h2l2.4 11h11l2-8H6.2"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/></svg><span class="ct" id="ctn">0</span></button>
+  </span>
+</div></header>
+
+<main id="app"><p class="band">Loading Bebette's…</p></main>
+
+<footer class="band"><div class="wrap">
+  <div><strong>Bebette's</strong>Meals, bakery, bulk orders and Taste Atlas pop-up dinners. Accra, Ghana.</div>
+  <div><strong>Contact</strong>WhatsApp: +233 20 000 0000<br>Pickup: East Legon, Accra<br><span style="font-size:13px">Sample contact details</span></div>
+  <div><strong>Explore</strong><a href="#home">Menu</a> · <a href="#atlas">Taste Atlas</a> · <a href="#track">Track my order</a> · <a href="#faq">FAQ</a> · <a href="#admin">Admin</a></div>
+</div></footer>
+
+<div class="cartbar" id="cartbar"><button data-act="cart"><span id="cbn">0 items</span><span>View cart · <b id="cbt"></b></span></button></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Details"><div class="panel" id="panel"></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cedi=n=>'GH₵ '+Number(n).toLocaleString('en-GB',{maximumFractionDigits:2});
+const now=()=>Date.now(), M=6e4, H=36e5, D=864e5;
+const fmt=t=>new Date(t).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const fmtT=t=>new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+const pad=n=>String(n).padStart(2,'0');
+const localISO=t=>{const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes())};
+const rnd=p=>p+'-'+Math.random().toString(36).slice(2,6).toUpperCase();
+const dur=t=>{const d=Math.floor(t/D),h=Math.floor(t%D/H),m=Math.floor(t%H/M);return d?d+'d '+h+'h':h?h+'h '+m+'m':m+'m'};
+const DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const today=()=>new Date().getDay();
+const WA='233200000000', WA_SHOW='+233 20 000 0000', MOMO='024 000 0000 (Bebette’s Kitchen)', PICKUP='Bebette’s kitchen, East Legon, Accra';
+const THANKS=`Thank you for choosing Bebette's!\n\nWe hope you enjoy your meal and had a wonderful experience with us.\n\nWe truly appreciate your business and look forward to serving you again.\n\nWe would also love to hear your feedback.`;
+
+// ---------- illustrations (placeholders for real photos) ----------
+function pic(kind,h,v=0){
+  const bg=`hsl(${h} 55% ${86-v*7}%)`,a=`hsl(${h} 72% 52%)`,b=`hsl(${(h+35)%360} 75% 44%)`,c=`hsl(${(h+190)%360} 40% 38%)`;
+  const s=[1,1.4,.85][v],tx=[0,-14,14][v],sh='<ellipse cy="44" rx="70" ry="10" fill="#0002"/>';
+  const G={
+   plate:`<ellipse cy="40" rx="80" ry="14" fill="#0002"/><ellipse rx="80" ry="48" fill="#fff"/><ellipse rx="60" ry="34" fill="none" stroke="#0001" stroke-width="2"/><ellipse cx="-14" cy="-2" rx="34" ry="20" fill="${a}"/><circle cx="26" cy="-6" r="16" fill="${b}"/><ellipse cx="18" cy="16" rx="15" ry="7" fill="#f4b41a"/><circle cx="-32" cy="14" r="7" fill="${c}"/>`,
+   bowl:`${sh}<path d="M-62 -6A62 48 0 0 0 62 -6Z" fill="#fff"/><ellipse cy="-6" rx="62" ry="14" fill="${a}"/><circle cx="-18" cy="-12" r="10" fill="${b}"/><circle cx="18" cy="-10" r="8" fill="${c}"/><ellipse cx="0" cy="-16" rx="12" ry="5" fill="#f4b41a"/>`,
+   salad:`${sh}<path d="M-62 -6A62 48 0 0 0 62 -6Z" fill="#fff"/><ellipse cy="-8" rx="60" ry="16" fill="hsl(105 50% 42%)"/><ellipse cx="-24" cy="-16" rx="18" ry="8" fill="hsl(95 60% 55%)" transform="rotate(-20)"/><ellipse cx="20" cy="-18" rx="16" ry="7" fill="hsl(110 55% 50%)" transform="rotate(15)"/><circle cx="0" cy="-14" r="8" fill="${a}"/><circle cx="-36" cy="-6" r="6" fill="#f4b41a"/>`,
+   sandwich:`${sh}<path d="M-62 34L0 -44 62 34Z" fill="#e9c88f"/><path d="M-56 26L0 -34 56 26Z" fill="${a}"/><path d="M-52 18L0 -28 52 18Z" fill="hsl(105 50% 50%)"/><path d="M-46 10L0 -22 46 10Z" fill="#f6e2b8"/>`,
+   pot:`${sh}<rect x="-55" y="-20" width="110" height="62" rx="14" fill="${c}"/><ellipse cy="-20" rx="55" ry="12" fill="${a}"/><rect x="-72" y="-10" width="18" height="9" rx="4" fill="${c}"/><rect x="54" y="-10" width="18" height="9" rx="4" fill="${c}"/><circle cx="-14" cy="-22" r="6" fill="${b}"/><circle cx="16" cy="-20" r="5" fill="#f4b41a"/>`,
+   cake:`${sh}<rect x="-50" y="-6" width="100" height="46" rx="6" fill="${a}"/><rect x="-50" y="14" width="100" height="6" fill="#fff9"/><path d="M-50 -6h100v8c-10 8-15 0-25 6s-15-6-25 2-15-4-25 4-15-6-25-2z" fill="#fff"/><rect x="-3" y="-30" width="6" height="24" fill="${b}"/><ellipse cy="-36" rx="4" ry="7" fill="#f4b41a"/>`,
+   bread:`${sh}<path d="M-62 34c-6-52 20-64 62-64s68 12 62 64z" fill="hsl(${h} 65% 55%)"/><path d="M-22 -16l10 20M4 -20l10 20M30 -16l10 20" stroke="#fff7" stroke-width="5" stroke-linecap="round"/>`,
+   snack:`<rect x="-78" y="-34" width="156" height="76" rx="14" fill="#fff"/>${[[-50,-14,a],[-14,-16,b],[22,-12,a],[-40,14,b],[0,14,a],[38,16,b]].map(([x,y,f],i)=>`<rect x="${x-14}" y="${y-8}" width="30" height="16" rx="8" fill="${f}" transform="rotate(${i*17-30} ${x} ${y})"/>`).join('')}`,
+   drink:`<ellipse cy="52" rx="34" ry="7" fill="#0002"/><path d="M-26 -50h52l-6 100h-40z" fill="#fffa"/><path d="M-24 -18h48l-5 66h-38z" fill="${a}"/><circle cx="18" cy="-46" r="12" fill="#f4b41a"/><rect x="6" y="-84" width="5" height="64" rx="2" fill="${c}" transform="rotate(14)"/>`,
+   jar:`<ellipse cy="52" rx="40" ry="8" fill="#0002"/><rect x="-32" y="-34" width="64" height="86" rx="12" fill="${a}"/><rect x="-36" y="-50" width="72" height="18" rx="5" fill="${c}"/><rect x="-26" y="-4" width="52" height="30" rx="4" fill="#fff"/><rect x="-18" y="4" width="36" height="5" fill="${b}"/><rect x="-14" y="14" width="28" height="4" fill="#0003"/>`,
+   tag:`<circle r="54" fill="${a}"/><circle r="42" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="7 6"/><text y="14" text-anchor="middle" font-family="Rubik,sans-serif" font-weight="800" font-size="42" fill="#fff">%</text>`,
+   atlas:`<circle r="56" fill="hsl(205 55% 42%)"/><path d="M-32 -32c20 10 10 30 30 30s10 30-10 40M22 -48c-10 20 20 20 30 40" stroke="hsl(95 40% 58%)" stroke-width="14" fill="none" stroke-linecap="round"/><ellipse rx="56" ry="20" fill="none" stroke="#fff6" stroke-width="2"/><ellipse rx="20" ry="56" fill="none" stroke="#fff6" stroke-width="2"/>`
+  };
+  return `<svg class="pic" viewBox="0 0 200 150" aria-hidden="true"><rect width="200" height="150" fill="${bg}"/><g transform="translate(${100+tx} 78) scale(${s})">${G[kind]||G.plate}</g></svg>`;
+}
+const heroArt=()=>`<svg viewBox="0 0 420 340" role="img" aria-label="A dinner plate drawn as a globe, with fork and knife"><ellipse cx="215" cy="300" rx="170" ry="26" fill="#8f2416" opacity=".45"/><circle cx="210" cy="170" r="140" fill="#fff"/><circle cx="210" cy="170" r="112" fill="none" stroke="#f0dfd6" stroke-width="3"/><circle cx="210" cy="170" r="92" fill="#2c6fa3"/><path d="M150 120c30 10 18 40 46 44s16 42-8 58M236 96c-14 28 28 30 42 58M250 200c18 6 26 20 18 38" stroke="#f4b41a" stroke-width="22" fill="none" stroke-linecap="round"/><ellipse cx="210" cy="170" rx="92" ry="32" fill="none" stroke="#ffffff55" stroke-width="2"/><ellipse cx="210" cy="170" rx="32" ry="92" fill="none" stroke="#ffffff55" stroke-width="2"/><rect x="28" y="70" width="12" height="200" rx="6" fill="#f8ece6"/><path d="M22 70v40M34 70v40M46 70v40" stroke="#f8ece6" stroke-width="5" stroke-linecap="round"/><path d="M384 70c22 30 18 80 0 92v108" stroke="#f8ece6" stroke-width="13" stroke-linecap="round" fill="none"/></svg>`;
+
+// ---------- catalogue ----------
+const CATS=[{id:'breakfast',n:'Breakfast',k:'plate',h:30},{id:'salads',n:'Salads & Sandwiches',k:'salad',h:95},{id:'bulk',n:'Bulk Meals',k:'pot',h:15},{id:'bakery',n:'Bakery & Desserts',k:'cake',h:335},{id:'snacks',n:'Snacks & Bites',k:'snack',h:38},{id:'lunch',n:"Today's Lunch",k:'bowl',h:18},{id:'drinks',n:'Drinks',k:'drink',h:350},{id:'promos',n:'Promos & Specials',k:'tag',h:45},{id:'store',n:'Our Store',k:'jar',h:5},{id:'atlas',n:'Taste Atlas',k:'atlas',h:210}];
+const BUILDERS={
+ breakfast:{n:'Custom breakfast',cat:'breakfast',k:'plate',h:40,base:0,need:[0,1,2],groups:[{n:'Eggs',many:1,o:[['Fried eggs (2)',15],['Scrambled eggs',15],['Boiled eggs (2)',12]]},{n:'Sides',many:1,o:[['Sausages (2)',18],['Baked beans',10],['Fried plantain',12],['Avocado',12],['Fried yam',15]]},{n:'Bread & porridge',many:1,o:[['Toast (2)',8],['Tea bread',6],['Hausa koko',15],['Oats',15]]},{n:'Drink',many:0,o:[['No drink',0],['Tea',10],['Coffee',15],['Fresh juice',20]]}]},
+ salad:{n:'Custom salad',cat:'salads',k:'salad',h:100,base:30,baseLabel:'Mixed greens base',need:[],groups:[{n:'Protein',many:0,o:[['No protein',0],['Grilled chicken',25],['Tuna',20],['Boiled eggs (2)',12],['Smoked salmon',45]]},{n:'Toppings',many:1,o:[['Avocado',12],['Sweetcorn',6],['Cucumber',4],['Carrot',4],['Pasta',10],['Croutons',6],['Cheese',12]]},{n:'Dressing',many:0,o:[['Honey mustard',5],['Vinaigrette',5],['Caesar',6],['No dressing',0]]}]},
+ sandwich:{n:'Custom sandwich',cat:'salads',k:'sandwich',h:40,base:20,baseLabel:'Bread and butter base',need:[1],groups:[{n:'Bread',many:0,o:[['White',0],['Wheat',3],['Brioche',8]]},{n:'Fillings',many:1,o:[['Grilled chicken',25],['Beef',30],['Egg',8],['Sardine',12],['Tuna',20],['Cheese',12]]},{n:'Extras',many:1,o:[['Lettuce & tomato',5],['Avocado',12],['Fries on the side',20]]}]}
+};
+function seed(){
+  const t=now();let n=0;
+  const P=(cat,name,desc,kind,hue,skus,x={})=>({id:x.id||cat.slice(0,3)+(++n),cat,name,desc,kind,hue,avail:true,skus:skus.map((s,i)=>({id:i,label:s[0],price:s[1],stock:s[2]??null,avail:s[3]!==false})),...x});
+  const day=(d,h)=>{const x=new Date();x.setDate(x.getDate()+d);x.setHours(h,0,0,0);return +x};
+  const products=[
+   P('breakfast','Full Ghanaian breakfast','Eggs, sausages, baked beans, fried plantain, toast and tea or coffee.','plate',30,[['Regular',85],['Large',110]]),
+   P('breakfast','Hausa koko & koose','Spiced millet porridge with crispy bean fritters.','bowl',40,[['Koko + 4 koose',35],['Koko + 8 koose + bread',50]]),
+   P('breakfast','Omelette & tea bread','Three-egg omelette with onions, tomato and pepper.','plate',48,[['Single serving',45]]),
+   P('breakfast','Pancake stack','Fluffy pancakes, butter and syrup.','plate',28,[['3 stack, honey',55],['5 stack, berries & cream',80]]),
+   P('salads','Chicken avocado salad','Grilled chicken, avocado, corn, greens, honey-mustard dressing.','salad',100,[['Regular',75],['Large',95]]),
+   P('salads','Tuna pasta salad','Tuna, pasta, sweetcorn, cucumber, light mayo.','salad',80,[['Regular',70]]),
+   P('salads','Club sandwich','Triple-decker with egg, lettuce and tomato, with fries.','sandwich',40,[['Chicken',80],['Beef',90]]),
+   P('salads','Egg & sardine sandwich','A Ghanaian favourite on soft tea bread.','sandwich',50,[['Single',45],['Double',70]]),
+   P('bulk','Light soup with goat','Peppery tomato light soup with goat meat.','pot',10,[['3 litres',450],['5 litres',720]],{bulk:true}),
+   P('bulk','Palava sauce','Kontomire, egusi and smoked fish.','pot',110,[['3 litres',420],['5 litres',680]],{bulk:true}),
+   P('bulk','Garden egg stew','Garden eggs, tomatoes and salted fish.','pot',30,[['3 litres',380],['5 litres',600]],{bulk:true}),
+   P('bulk','Party jollof rice','Smoky jollof cooked over firewood.','pot',18,[['5,000 g',520],['10,000 g',980]],{bulk:true}),
+   P('bulk','Grilled chicken','Marinated, grilled and glazed.','pot',28,[['5,000 g',780],['10,000 g',1500]],{bulk:true}),
+   P('bakery','Butter bread','Soft, rich loaf baked every morning.','bread',32,[['Small loaf',25],['Large loaf',40]],{grp:'Bread & pastries'}),
+   P('bakery','Meat pie','Flaky pastry, spiced minced beef.','bread',24,[['Single',15],['Box of 6',85]],{grp:'Bread & pastries'}),
+   P('bakery','Doughnuts','Fried fresh, rolled or glazed.','bread',38,[['Sugar, 6',40],['Glazed, 6',55]],{grp:'Doughnuts & muffins'}),
+   P('bakery','Cupcakes','Buttercream-topped, box of six.','cake',330,[['Vanilla, 6',70],['Red velvet, 6',85,3],['Chocolate, 6',80]],{grp:'Cupcakes'}),
+   P('bakery','Brownies','Fudgy dark-chocolate brownies.','cake',20,[['Box of 4',60],['Box of 9',125]],{grp:'Brownies & cookies'}),
+   P('bakery','Baked cheesecake','Vanilla cheesecake, biscuit base.','cake',45,[['Slice',45,null,false],['Whole 8-inch',320]],{grp:'Cheesecakes & desserts'}),
+   P('bakery','Celebration cake','Choose size and flavour; message piped free.','cake',345,[['6-inch vanilla',350],['6-inch chocolate',380],['8-inch red velvet',520],['10-inch chocolate',700]],{grp:'Cakes & celebrations'}),
+   P('snacks','Spring rolls','Crispy vegetable and chicken rolls.','snack',36,[['6 pieces',40],['12 pieces',75]]),
+   P('snacks','Samosas','Spiced beef samosas.','snack',30,[['6 pieces',40],['12 pieces',75]]),
+   P('snacks','Kelewele','Spiced fried plantain with roasted groundnuts.','snack',42,[['Regular',30]]),
+   P('snacks','Chicken wings','Grilled, glazed in suya pepper.','snack',16,[['8 pieces',65],['16 pieces',120]]),
+   P('snacks','Small chops party tray','Spring rolls, samosas, kelewele, wings, sausage rolls.','snack',26,[['Serves 10',450],['Serves 25',1050]]),
+   P('lunch','Jollof & grilled chicken','Smoky jollof, quarter chicken, coleslaw, shito.','plate',18,[['Regular',95]],{id:'lu1'}),
+   P('lunch','Waakye special','Waakye, gari, spaghetti, egg, wele, fish, shito.','plate',350,[['Regular',75]],{id:'lu2'}),
+   P('lunch','Banku & grilled tilapia','Whole tilapia, hot pepper, onions.','plate',200,[['Regular',140]],{id:'lu3'}),
+   P('lunch','Red red & plantain','Black-eyed bean stew, fried plantain.','plate',12,[['Regular',60]],{id:'lu4'}),
+   P('lunch','Fufu & light soup with goat','Peppery tomato soup, tender goat.','bowl',8,[['Regular',120]],{id:'lu5'}),
+   P('lunch','Omo tuo & groundnut soup','Rice balls in rich peanut soup with chicken.','bowl',28,[['Regular',110]],{id:'lu6'}),
+   P('lunch','Fried rice & chicken','Vegetable fried rice, fried chicken, salad.','plate',45,[['Regular',90]],{id:'lu7'}),
+   P('lunch','Kenkey & fried fish','Ga kenkey, fried fish, pepper, shito.','plate',40,[['Regular',55]],{id:'lu8'}),
+   P('lunch','Ampesi & kontomire','Boiled yam and plantain, kontomire stew.','plate',100,[['Regular',65]],{id:'lu9'}),
+   P('drinks','Sobolo','Hibiscus with ginger and cloves.','drink',340,[['500 ml',20],['1 litre',35],['6-pack, 500 ml',110]]),
+   P('drinks','Fresh juice','Pressed every morning.','drink',40,[['Pineapple ginger, 500 ml',25],['Orange, 500 ml',25],['Watermelon mint, 500 ml',25]]),
+   P('drinks','Asaana','Caramelised corn drink.','drink',30,[['500 ml',20]]),
+   P('drinks','Bottled water','Still water.','drink',195,[['500 ml',5],['Pack of 12',50]]),
+   P('promos','Friday wings deal','16 chicken wings with two sobolo.','snack',16,[['Deal pack',120,20]],{promo:{was:160,start:t-H,end:t+2*D,active:true,limit:20}}),
+   P('promos','Cupcake flash sale','Six vanilla cupcakes, today only.','cake',330,[['Box of 6',49,8]],{promo:{was:70,start:t-H,end:t+3*H,active:true,limit:8}}),
+   P('promos','Festive cookie tin','Seasonal butter cookies in a gift tin.','cake',5,[['1 tin',150,30]],{promo:{was:180,start:t+5*D,end:t+20*D,active:true,limit:30}}),
+   P('store',"Bebette's shito",'Black pepper sauce with dried fish and shrimp.','jar',5,[['Mild, 250 g',45,24],['Hot, 250 g',45,18],['Hot, 500 g',80,10],['3-jar bundle',125,6]]),
+   P('store','Suya spice blend','Groundnut, ginger and chilli rub.','jar',28,[['100 g',30,40],['250 g',65,15]]),
+   P('store','Chicken marinade mix','Ginger, garlic, herbs. Marinates 2 kg.','jar',90,[['200 ml',40,20]]),
+   P('store','Pepper sauce','Fresh red pepper sauce.','jar',355,[['250 ml',35,2],['500 ml',60,0]])
+  ];
+  const lunch={0:['lu1','lu5','lu7'],1:['lu1','lu4','lu8'],2:['lu2','lu3','lu9'],3:['lu1','lu6','lu4'],4:['lu2','lu5','lu7'],5:['lu1','lu3','lu8'],6:['lu2','lu6','lu7']};
+  const events=[
+   {id:'ev1',theme:'West Africa: coast to Sahel',blurb:'Five courses that travel inland from the Gulf of Guinea to the edge of the Sahara, along the old salt and kola routes.',when:day(10,19),venue:'Bebette’s private dining room, Accra',price:650,seed:5,courses:[
+     ['Ada lagoon','Grilled oysters, palm-wine vinaigrette, kpakpo shito','Salt from the Ada lagoon fed trade routes for centuries. We open with the flavours that travelled north: salt, smoke and sharp pepper.'],
+     ['Volta market','Kontomire and agushie broth with smoked mackerel','Market women along the Volta built whole economies on leaves and seeds. This broth is their everyday luxury.'],
+     ['Kumasi crossroads','Fufu dumplings in light soup with slow-cooked goat','Kumasi sat where forest met trade. Every Asante family argues about light soup; this is ours.'],
+     ['Tamale fire','Guinea fowl with dawadawa butter and tuo zaafi','In the north, dawadawa seeds ferment into deep savoury flavour, and guinea fowl is the bird of celebration.'],
+     ['Sahel sweetness','Millet pudding, baobab caramel, toasted tigernuts','Baobab and tigernuts came south with the caravans. We finish where those journeys began.']]},
+   {id:'ev2',theme:'The Silk Road: Persia to Punjab',blurb:'Four courses across bazaars, steppe and spice markets, from Tehran to Amritsar.',when:day(24,19),venue:'Bebette’s private dining room, Accra',price:750,seed:9,courses:[
+     ['Tehran bazaar','Saffron yoghurt, fresh herbs, warm flatbread','Persian tables open with a basket of fresh herbs, eaten by the handful between bites.'],
+     ['Samarkand','Plov with lamb, carrots and cumin','Every Uzbek city claims the best plov. Cooked in one pot for a crowd, it was made for evenings like this.'],
+     ['Lahore nights','Charcoal chicken tikka, mint chutney, pickled onion','Lahore’s food streets wake up after dark, and the tandoor is the city’s hearth.'],
+     ['Amritsar','Saffron kheer with pistachio','Temple kitchens in Amritsar feed thousands a day. Kheer is the sweet that closes the meal.']]},
+   {id:'ev3',theme:'Lisbon to Luanda',blurb:'Three courses tracing the Atlantic links between Portugal, Cape Verde and Angola.',when:day(38,19),venue:'Bebette’s private dining room, Accra',price:700,seed:12,courses:[
+     ['Lisbon','Grilled sardines, tomato salad, olive-oil bread','Summer in Lisbon smells of sardines on the grill, shared on bread at street parties.'],
+     ['Praia','Cachupa: slow-cooked corn and beans with chorizo','Cape Verde’s national dish, cooked low for hours and better the next morning.'],
+     ['Luanda','Muamba de galinha with funge','Palm-oil chicken stew with cassava funge: Angola’s Sunday table.']]}
+  ];
+  const proofSvg='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 400"><rect width="240" height="400" fill="#fff"/><rect width="240" height="56" fill="#f4b41a"/><text x="16" y="36" font-family="sans-serif" font-size="18" font-weight="700">Mobile Money</text><text x="16" y="100" font-family="sans-serif" font-size="14">Payment sent</text><text x="16" y="140" font-family="sans-serif" font-size="28" font-weight="700">GHS 225.00</text><text x="16" y="180" font-family="sans-serif" font-size="13">To: Bebette’s Kitchen</text><text x="16" y="204" font-family="sans-serif" font-size="13">Ref: PAY-7K3Q</text><text x="16" y="370" font-family="sans-serif" font-size="12" fill="#999">Sample screenshot</text></svg>');
+  const pid=nm=>products.find(p=>p.name===nm).id;
+  const o1={no:'BB-1038',kind:'food',created:t-12*M,items:[{pid:'lu1',sku:0,name:'Jollof & grilled chicken',detail:'Regular',price:95,qty:2},{pid:pid('Sobolo'),sku:0,name:'Sobolo',detail:'500 ml',price:20,qty:2}],fulfil:{mode:'Delivery',partner:'Bolt',addr:'Osu, Oxford Street'},cust:{name:'Akosua (sample)',phone:'024 111 2222'},status:'',hist:[],flag:[]};
+  const o2={no:'BB-1039',kind:'food',created:t-40*M,items:[{pid:pid('Cupcakes'),sku:2,name:'Cupcakes',detail:'Chocolate, 6',price:80,qty:1},{pid:pid('Chicken wings'),sku:1,name:'Chicken wings',detail:'16 pieces',price:120,qty:1},{pid:pid('Asaana'),sku:0,name:'Asaana',detail:'500 ml',price:20,qty:1}],fulfil:{mode:'Pickup'},cust:{name:'Kwame (sample)',phone:'020 333 4444'},status:'',hist:[],flag:[],payRef:'PAY-7K3Q',payBy:t+18*M,proof:proofSvg};
+  const st={v:3,products,lunch,events,orders:[o2,o1],enquiries:[],seq:1040,cart:[],mine:[]};
+  return {st,o1,o2};
+}
+
+// ---------- state ----------
+const KEY='bebette-proto-v3';
+let S=null;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}
+if(!S||S.v!==3){const r=seed();S=r.st;
+  hist(r.o1,'Order received','',`Hi Akosua, thanks for your order BB-1038. We’re checking that everything is available.`);hist(r.o1,'Awaiting availability confirmation');
+  hist(r.o2,'Order received');hist(r.o2,'Awaiting availability confirmation');hist(r.o2,'Availability confirmed');hist(r.o2,'Awaiting payment');hist(r.o2,'Payment verification pending','Screenshot uploaded by customer');}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('This browser could not save. Changes last until you reload.')}}
+addEventListener('storage',e=>{if(e.key!==KEY||!e.newValue)return;try{const before=S.orders.length;S=JSON.parse(e.newValue);if(mode==='admin'&&S.orders.length>before)toast('New order received');render();if(sheet==='cart')renderSheet()}catch(_){}});
+
+const prod=id=>S.products.find(p=>p.id===id);
+function hist(o,s,note='',msg=''){o.status=s;o.hist.push({s,t:now(),note,msg})}
+function promoState(p){const q=p.promo;if(!q)return 'live';if(!q.active)return 'paused';const t=now();if(t<q.start)return 'scheduled';if(t>q.end)return 'ended';if(p.skus.every(s=>s.stock!==null&&s.stock<=0))return 'soldout';return 'live'}
+const lunchIds=d=>S.lunch[d]||[];
+function productLive(p){if(p.avail===false)return false;if(p.promo&&promoState(p)!=='live')return false;if(p.cat==='lunch'&&!lunchIds(today()).includes(p.id))return false;return true}
+const skuOK=(p,s,q=1)=>!!s&&s.avail&&(s.stock===null||s.stock>=q)&&productLive(p);
+function whyNot(p){if(p.avail===false)return 'Temporarily unavailable';if(p.promo){const st=promoState(p);if(st==='scheduled')return 'Starts '+fmt(p.promo.start);if(st==='ended')return 'This offer has ended';if(st==='paused')return 'This offer is paused';if(st==='soldout')return 'Sold out'}
+  if(p.cat==='lunch'&&!lunchIds(today()).includes(p.id)){const ds=DAYS.filter((d,i)=>lunchIds(i).includes(p.id));return ds.length?'On the '+ds.join(', ')+' menu':'Not on this week’s menu'}
+  if(p.skus.every(s=>!s.avail||(s.stock!==null&&s.stock<=0)))return 'Sold out';return ''}
+const live=o=>o.items.filter(i=>!i.removed);
+const total=o=>live(o).reduce((a,i)=>a+i.price*i.qty,0);
+const cartTotal=()=>S.cart.reduce((a,l)=>a+l.price*l.qty,0), cartCount=()=>S.cart.reduce((a,l)=>a+l.qty,0);
+const taken=ev=>ev.seed+S.orders.filter(o=>o.kind==='atlas'&&o.ev===ev.id&&o.status!=='Cancelled').reduce((a,o)=>a+o.seats,0);
+const upcoming=()=>S.events.filter(e=>e.when>now()).sort((a,b)=>a.when-b.when);
+function itemOK(it){if(it.removed||it.custom||it.atlas)return true;const p=prod(it.pid),s=p&&p.skus.find(x=>x.id===it.sku);return !!(p&&s&&p.avail!==false&&s.avail&&(s.stock===null||s.stock>=it.qty))}
+
+let mode='cust',R={v:'home'},Q='',sheet=null,sel=null,bsel=null,trackNo=null,lday=null,atab='orders',aday=today(),ofil='need',chat={step:'menu'},bk={type:'seat',seats:2,name:'',phone:'',req:''},priv={};
+let ck={mode:'Delivery',partner:'Bebette chooses',addr:'',name:'',phone:'',note:''};
+let fbv={};
+
+// ---------- views ----------
+function card(p){
+  const ok=productLive(p)&&p.skus.some(s=>skuOK(p,s)),why=ok?'':whyNot(p);
+  let price=p.skus.length===1?cedi(p.skus[0].price):p.skus.length+' options';
+  if(p.promo)price=`<s>${cedi(p.promo.was)}</s> ${cedi(p.skus[0].price)}`;
+  let badge='';
+  if(!ok)badge=`<span class="bd off">${esc(why||'Unavailable')}</span>`;
+  else if(p.promo)badge=`<span class="bd hot" data-end="${p.promo.end}"></span>`;
+  else if(p.bulk)badge='<span class="bd">72-hour pre-order</span>';
+  const low=ok&&p.skus.length===1&&p.skus[0].stock!==null&&p.skus[0].stock<=5?`<span class="st w">${p.skus[0].stock} left</span>`:'';
+  return `<button class="card${ok?'':' dim'}" data-act="p" data-p="${esc(p.id)}">${pic(p.kind,p.hue)}<span class="cb"><strong>${esc(p.name)}</strong><span class="cd">${esc(p.desc)}</span><span class="cp">${price} ${badge} ${low}</span></span></button>`;
+}
+function homeView(){
+  const ev=upcoming()[0]||S.events[0],left=12-taken(ev);
+  const lunch=lunchIds(today()).map(prod).filter(Boolean);
+  const promos=S.products.filter(p=>p.promo&&['live','scheduled','soldout'].includes(promoState(p)));
+  const bakery=S.products.filter(p=>p.cat==='bakery');
+  const fbs=S.orders.filter(o=>o.fb).slice(0,6);
+  return `<section class="hero band"><div class="wrap hg"><div><span class="bd">Taste Atlas powered by Bebette's</span><h1 style="margin-top:12px">${esc(ev.theme)}</h1><p>${esc(ev.blurb)}</p><p style="font-weight:600;color:#fff">${fmt(ev.when)} · ${left>0?left+' of 12 seats left':'Sold out'} · ${cedi(ev.price)} per guest</p>
+   <div class="acts"><a class="btn alt" href="#ev-${ev.id}">Reserve a seat</a><a class="btn ghost" href="#c-lunch">Order today's lunch</a></div></div>${heroArt()}</div></section>
+  <div class="wrap" style="padding:0 max(5vw,16px)"><div class="qa"><a href="#c-lunch">Order now</a><a href="#track">Track my order</a><button data-act="scroll" data-to="menuTiles">Explore menu</button><button data-act="chat">WhatsApp us</button></div></div>
+  <section class="band" id="menuTiles"><div class="wrap"><div class="sh"><h2>What would you like?</h2></div><div class="tiles">${CATS.map(c=>`<a class="tile" href="${c.id==='atlas'?'#atlas':'#c-'+c.id}">${pic(c.k,c.h)}<span>${esc(c.n)}</span></a>`).join('')}</div></div></section>
+  <section class="band" style="padding-top:0"><div class="wrap"><div class="sh"><h2>Today's lunch · ${DAYS[today()]}</h2><a href="#c-lunch">Full lunch menu</a></div><div class="row">${lunch.map(card).join('')||'<p>No lunch menu today.</p>'}</div></div></section>
+  <section class="band" style="padding-top:0"><div class="wrap"><div class="sh"><h2>Promos & specials</h2><a href="#c-promos">All offers</a></div><div class="row">${promos.map(card).join('')||'<p>No offers right now.</p>'}</div></div></section>
+  <section class="band" style="padding-top:0"><div class="wrap"><div class="sh"><h2>Fresh from the bakery</h2><a href="#c-bakery">Bakery & desserts</a></div><div class="row">${bakery.map(card).join('')}</div></div></section>
+  <section class="band atl"><div class="wrap"><div class="sh"><div><h2>Taste Atlas powered by Bebette's</h2><p style="max-width:60ch">Pop-up dinners for 8 to 12 guests, each one a journey through a region's food and stories.</p></div><a class="btn alt" href="#atlas">All experiences</a></div><div class="evg">${upcoming().map(evCard).join('')}</div></div></section>
+  <section class="band"><div class="wrap two"><div><h2>What customers say</h2>${fbs.length?fbs.map(o=>`<div class="boxp"><div style="color:var(--gold);font-size:20px">${'★'.repeat(o.fb.v)}<span style="color:var(--line)">${'★'.repeat(5-o.fb.v)}</span></div>${o.fb.text?`<p style="margin:6px 0">${esc(o.fb.text)}</p>`:''}<span class="note">${esc(o.cust.name)} · ${fmt(o.fb.t)}</span></div>`).join(''):'<p class="note">Ratings from completed orders show here. Finish an order in this prototype and rate it to see one appear.</p>'}</div>
+   <div><h2>Questions</h2>${faqHTML(5)}<p><a href="#faq">All FAQs</a></p></div></div></section>`;
+}
+function evCard(ev){const t=taken(ev),left=Math.max(0,12-t);
+  return `<div class="evc"><span class="note">${fmt(ev.when)}</span><h3 style="font-size:22px">${esc(ev.theme)}</h3><p style="margin:0">${esc(ev.blurb)}</p><div class="seats" aria-label="${t} of 12 seats taken">${Array.from({length:12},(_,i)=>`<i class="${i<t?'f':''}"></i>`).join('')}</div>
+  <span>${left?left+' seats left':'Sold out'} · ${cedi(ev.price)} per guest · ${t>=8?'<span class="bd ok">Going ahead</span>':`<span class="bd">${8-t} more guests needed</span>`}</span><a class="btn alt" href="#ev-${ev.id}">${left?'Menu & booking':'See the menu'}</a></div>`}
+function catView(id){
+  const c=CATS.find(x=>x.id===id);if(!c)return homeView();if(id==='atlas'){location.hash='#atlas';return ''}
+  let list=S.products.filter(p=>p.cat===id),top='';
+  if(id==='lunch'){const d=lday??today();list=lunchIds(d).map(prod).filter(Boolean);
+    top=`<div class="chips" style="margin:14px 0">${DAYS.map((n,i)=>`<button class="chip" data-act="lday" data-d="${i}" aria-pressed="${i===d}">${i===today()?'Today':n.slice(0,3)}</button>`).join('')}</div>${d!==today()?`<div class="boxp hl">This is the ${DAYS[d]} menu. You can order it on ${DAYS[d]}.</div>`:''}`}
+  if(id==='bulk')top=`<div class="boxp hl"><strong>72-hour pre-order.</strong> Bulk meals are cooked to order in 3 L, 5 L, 5,000 g and 10,000 g sizes. The earliest fulfilment time today is <strong>${fmt(now()+72*H)}</strong>.</div>`;
+  if(id==='promos')top='<p class="note">Offers switch on and off automatically and end when their stock runs out.</p>';
+  const bs=Object.entries(BUILDERS).filter(([,b])=>b.cat===id);
+  const bh=bs.length?`<div class="og" style="margin:16px 0">${bs.map(([k,b])=>`<button class="boxp hl" style="margin:0;text-align:left;cursor:pointer;color:var(--ink)" data-act="build" data-k="${k}"><strong style="font:700 18px Rubik,sans-serif">Build a ${esc(b.n.toLowerCase())}</strong><br><span class="note">Pick your own items · price adds up as you go</span></button>`).join('')}</div>`:'';
+  let body;
+  if(id==='bakery'){const gs=[...new Set(list.map(p=>p.grp))];body=gs.map(g=>`<h3 style="margin:22px 0 10px">${esc(g)}</h3><div class="grid">${list.filter(p=>p.grp===g).map(card).join('')}</div>`).join('')}
+  else body=`<div class="grid" style="margin-top:16px">${list.map(card).join('')||'<p>Nothing here yet.</p>'}</div>`;
+  return `<section class="band"><div class="wrap"><a class="back" href="#home">← All categories</a><h1>${esc(c.n)}</h1>${top}${bh}${body}</div></section>`;
+}
+function searchView(){const q=Q.trim().toLowerCase();const r=q?S.products.filter(p=>(p.name+' '+p.desc+' '+p.skus.map(s=>s.label).join(' ')).toLowerCase().includes(q)):[];
+  return `<section class="band"><div class="wrap"><a class="back" href="#home">← Menu</a><h1>Search</h1><p class="note">${q?r.length+' results for “'+esc(Q)+'”':'Type in the search box above.'}</p><div class="grid">${r.map(card).join('')}</div></div></section>`}
+
+const FAQ=[['Ordering','How do I order?','Pick a category, choose your options and add to cart. Submit your order and we confirm that everything is available, then send your payment reference.'],
+ ['Product options','Why don’t some items show a price?','Items with more than one size or flavour show their price once you choose an option, so you always see the right amount.'],
+ ['Payments','How do I pay?','After we confirm availability you get a reference and Mobile Money details. Pay within 30 minutes using the reference, then upload your screenshot. We confirm once the money reaches our account. Unpaid orders cancel automatically.'],
+ ['Delivery and pickup','Do you deliver?','Yes, across Accra through Yango, Bolt or Uber. We book the rider and you pay the delivery fee to the rider. You can also collect from our kitchen.'],
+ ['Order tracking','How do I track my order?','Open Track my order and enter your order number, for example BB-1041.'],
+ ['Bulk meals','How much notice do bulk meals need?','At least 72 hours. Choose your fulfilment date when you add the item; earlier dates are not accepted.'],
+ ['Custom meals','Can I build my own meal?','Yes: breakfast, salads and sandwiches have a builder. The price updates as you pick.'],
+ ['Daily lunch','Does the lunch menu change?','Every day. The site shows today’s menu automatically, and you can preview other days.'],
+ ['Promotions','Why did an offer disappear?','Offers end at their set time or when their limited stock sells out.'],
+ ['Bakery and desserts','What if an item is sold out?','Bakery items are baked fresh. Sold-out items come back once the next batch is ready.'],
+ ['Taste Atlas','How do Taste Atlas bookings work?','Each dinner seats 8 to 12 guests. Book a single seat, reserve several for your group, or request a private experience curated for you.'],
+ ['Drinks and store','Can I buy shito and spices on their own?','Yes, in Our Store, in single jars or bundles.']];
+const faqHTML=n=>FAQ.slice(0,n).map(f=>`<details><summary>${esc(f[1])}</summary><p>${esc(f[2])}</p></details>`).join('');
+function faqView(){const tops=[...new Set(FAQ.map(f=>f[0]))];return `<section class="band"><div class="wrap" style="max-width:820px"><h1>Frequently asked questions</h1>${tops.map(t=>`<h3 style="margin:24px 0 4px">${esc(t)}</h3>${FAQ.filter(f=>f[0]===t).map(f=>`<details><summary>${esc(f[1])}</summary><p>${esc(f[2])}</p></details>`).join('')}`).join('')}</div></section>`}
+
+// ---------- tracking ----------
+function stageInfo(o){
+  if(o.kind==='atlas'){const L=['Booked','Seats held','Payment','Ticket issued'];const m={'Order received':0,'Availability confirmed':1,'Awaiting payment':2,'Payment verification pending':2,'Payment confirmed':3};return {L,i:m[o.status]??0}}
+  const L=['Received','Availability','Payment','Preparing',o.fulfil.mode==='Pickup'?'Ready':'On its way','Done'];
+  const m={'Order received':0,'Awaiting availability confirmation':0,'Availability confirmed':1,'Awaiting payment':2,'Payment verification pending':2,'Payment confirmed':3,'Order processing':3,'Preparing order':3,'Ready for pickup':4,'Dispatched':4,'Delivered':5,'Collected':5};return {L,i:m[o.status]??0}}
+function trackView(){
+  const q=(trackNo||'').toUpperCase(),o=q?S.orders.find(x=>x.no===q||x.payRef===q):null;
+  const mine=S.orders.filter(x=>S.mine.includes(x.no));
+  return `<section class="band"><div class="wrap" style="max-width:900px"><h1>Track my order</h1>
+   <form data-form="track" class="acts" style="margin:16px 0"><input id="tq" class="tin" placeholder="Order number, e.g. BB-1041" value="${esc(trackNo||'')}" aria-label="Order number"><button class="btn">Track</button></form>
+   ${mine.length?`<div class="chips">${mine.map(x=>`<button class="chip" data-act="trk" data-n="${x.no}" aria-pressed="${x.no===q}">${x.no} · ${esc(x.status)}</button>`).join('')}</div>`:'<p class="note">Try BB-1039, a sample order waiting for payment checks.</p>'}
+   ${q&&!o?'<p class="err">No order found with that number. Check it and try again.</p>':''}${o?orderDetail(o):''}</div></section>`}
+function orderDetail(o){
+  const {L,i}=stageInfo(o),canc=o.status==='Cancelled',msgs=o.hist.filter(h=>h.msg);
+  return `<div class="boxp" style="margin-top:22px"><div class="sh" style="margin:0"><div><span class="note">${o.kind==='atlas'?'Taste Atlas booking':'Order'} ${o.no} · placed ${fmt(o.created)}</span><h2 style="margin-top:6px">${esc(o.status)}</h2></div><div class="tot">${cedi(total(o))}</div></div>
+   ${canc?'':`<div class="steps" style="--n:${L.length}">${L.map((_,k)=>`<i class="${k<=i?'on':''}"></i>`).join('')}</div><div class="stlab" style="--n:${L.length}">${L.map(l=>`<span>${l}</span>`).join('')}</div>`}</div>
+   ${custAction(o)}
+   <div class="two"><div><h3>Items</h3>${o.items.map(it=>`<div class="it${it.removed?' rm':''}"><div><strong>${esc(it.name)}</strong> × ${it.qty}<div class="note">${esc(it.detail)}</div></div><span>${cedi(it.price*it.qty)}</span></div>`).join('')}
+    <p class="note">${o.kind==='atlas'?'':o.fulfil.mode==='Delivery'?`Delivery to ${esc(o.fulfil.addr)} · rider: ${esc(o.fulfil.partner)}`:`Pickup at ${PICKUP}`}</p>
+    <h3 style="margin-top:18px">WhatsApp updates</h3><p class="note">In the live version these go to ${esc(o.cust.phone)} automatically.</p>${msgs.slice(-3).reverse().map(h=>`<div class="wa">${esc(h.msg)}</div>`).join('')}</div>
+   <div><h3>Timeline</h3><ul class="tl">${o.hist.slice().reverse().map(h=>`<li><span><strong>${esc(h.s)}</strong>${h.note?`<br><span class="note">${esc(h.note)}</span>`:''}</span><time>${fmt(h.t)}</time></li>`).join('')}</ul></div></div>`}
+function custAction(o){
+  const s=o.status;
+  if(s==='Awaiting availability confirmation'){
+    if(o.needsResub){return `<div class="boxp hl"><h3>Some items are unavailable</h3><p>Remove them or swap for another option, then resubmit your order.</p>${o.flag.map(i=>{const it=o.items[i],p=prod(it.pid),alts=p?p.skus.filter(x=>x.id!==it.sku&&skuOK(p,x,it.qty)):[];
+      return `<div class="it"><div><strong>${esc(it.name)}</strong><div class="note">${esc(it.detail)} · unavailable</div></div><div class="chips">${alts.map(x=>`<button class="chip" data-act="swap" data-o="${o.no}" data-i="${i}" data-s="${x.id}">Swap for ${esc(x.label)} · ${cedi(x.price)}</button>`).join('')}<button class="chip" data-act="rm" data-o="${o.no}" data-i="${i}">Remove</button></div></div>`}).join('')}
+      <div class="acts"><button class="btn" data-act="resub" data-o="${o.no}" ${o.flag.length?'disabled':''}>${live(o).length?'Resubmit order · '+cedi(total(o)):'Cancel order'}</button>${o.flag.length?'<span class="note" style="align-self:center">Handle each item above first.</span>':''}</div></div>`}
+    return `<div class="boxp"><strong>Bebette's is checking availability.</strong> We'll send your payment reference here and on WhatsApp, usually within 10 minutes.<p class="note">Prototype: switch to Bebette's admin at the top to confirm it.</p></div>`}
+  if(s==='Awaiting payment'){const rej=o.hist[o.hist.length-1].note.startsWith('Payment not found');
+    return `<div class="boxp hl"><div class="sh" style="margin:0"><h3>Pay ${cedi(total(o))} to confirm</h3><span class="cdn" data-cd="${o.payBy}"></span></div>
+     ${rej?'<p class="err">We couldn’t find your payment yet. Check the amount and reference, then upload your screenshot again.</p>':''}
+     <p>Send Mobile Money to <strong>${MOMO}</strong><br>Reference: <strong style="font-size:20px">${o.payRef}</strong><br>Pay by <strong>${fmtT(o.payBy)}</strong>. Unpaid orders cancel automatically.</p>
+     <div class="f"><label for="up">Upload your payment screenshot</label><input id="up" type="file" accept="image/*" data-up="${o.no}"></div>
+     <p class="note">Or send it on WhatsApp to ${WA_SHOW} with your reference. <a href="https://wa.me/${WA}?text=${encodeURIComponent('Payment for '+o.no+', reference '+o.payRef)}" target="_blank" rel="noopener">Open WhatsApp</a></p></div>`}
+  if(s==='Payment verification pending')return `<div class="boxp"><strong>Screenshot received.</strong> We confirm your order once the payment shows in our account.${o.proof?`<img class="proof" src="${o.proof}" alt="Your payment screenshot">`:''}</div>`;
+  if(o.kind==='atlas'&&s==='Payment confirmed'){const ev=S.events.find(e=>e.id===o.ev);return `<div class="boxp" style="background:var(--cocoa);color:#f8ece6;border-color:var(--gold)"><span class="bd">Ticket</span><h2 style="margin:10px 0 4px">${esc(ev?ev.theme:'Taste Atlas')}</h2><p>${ev?fmt(ev.when)+' · '+esc(ev.venue):''}<br>${o.seats} seat${o.seats>1?'s':''} · ${esc(o.cust.name)} · Ticket ${o.no}</p><p style="color:#c9b2aa;font-size:14px">Show this ticket number at the door. We send a reminder the day before.</p></div>`}
+  if(['Payment confirmed','Order processing','Preparing order'].includes(s))return `<div class="boxp"><strong>${s==='Preparing order'?'The kitchen is preparing your order.':'Payment confirmed. Your order is in the kitchen queue.'}</strong>${o.items.some(i=>i.date)?'<br>Bulk items are prepared for their scheduled date.':''}</div>`;
+  if(s==='Ready for pickup')return `<div class="boxp hl"><strong>Ready to collect.</strong> Come to ${PICKUP} and show order number <strong>${o.no}</strong> at the counter.</div>`;
+  if(s==='Dispatched')return `<div class="boxp hl"><strong>On its way with ${esc(o.disp?.partner||'our rider')}.</strong>${o.disp?.info?'<br>'+esc(o.disp.info):''}</div>`;
+  if(s==='Delivered'||s==='Collected')return `<div class="boxp"><div class="wa">${esc(THANKS)}</div>${o.fb?`<p>Thanks for rating us ${'★'.repeat(o.fb.v)}</p>`:`<h3>How was it?</h3><div class="stars">${[1,2,3,4,5].map(v=>`<button data-act="star" data-o="${o.no}" data-v="${v}" class="${(fbv[o.no]||0)>=v?'on':''}" aria-label="${v} stars">★</button>`).join('')}</div><div class="f"><label for="fbt">Anything to tell us?</label><textarea id="fbt" rows="2"></textarea></div><button class="btn" data-act="fb" data-o="${o.no}">Send feedback</button>`}
+    ${o.kind==='food'?`<div class="acts"><button class="btn dark" data-act="reorder" data-o="${o.no}">Reorder</button></div>`:''}</div>`;
+  if(s==='Cancelled')return `<div class="boxp"><strong>This ${o.kind==='atlas'?'booking':'order'} was cancelled.</strong><br><span class="note">${esc([...o.hist].reverse().find(h=>h.note)?.note||'')}</span>${o.kind==='food'?`<div class="acts"><button class="btn dark" data-act="reorder" data-o="${o.no}">Order these items again</button></div>`:''}</div>`;
+  return '';
+}
+
+// ---------- Taste Atlas ----------
+function atlasView(){return `<section class="band atl"><div class="wrap"><span class="bd">Taste Atlas powered by Bebette's</span><h1 style="margin-top:12px">Travel the world, one course at a time</h1>
+  <p style="max-width:62ch">Intimate pop-up dinners for 8 to 12 guests. Each evening follows one region through three to five courses, with the stories, techniques and people behind every dish. Come alone and meet new people, bring your group, or book the whole table.</p>
+  <div class="evg">${upcoming().map(evCard).join('')}</div>
+  <div class="evc" style="margin-top:20px"><h3 style="font-size:22px">Private experiences</h3><p style="margin:0">A Taste Atlas evening curated for your group of 8 to 12: birthdays, teams, anniversaries. Pick a region or let us surprise you.</p><button class="btn alt" style="justify-self:start" data-act="private">Request a private experience</button></div></div></section>`}
+function eventView(id){
+  const ev=S.events.find(e=>e.id===id);if(!ev)return atlasView();
+  if(bk.ev!==id)bk={type:'seat',seats:2,name:'',phone:'',req:'',ev:id,err:''};
+  const t=taken(ev),left=Math.max(0,12-t);
+  const types=[['seat','Individual seat','One seat; you join other guests'],['group','Group reservation','2 or more seats in one booking'],['private','Private experience','The whole table, curated for you']];
+  const seats=bk.type==='seat'?1:bk.seats;
+  return `<section class="band atl"><div class="wrap"><a class="back" href="#atlas">← All experiences</a><div class="two"><div>
+   <span class="note">${fmt(ev.when)} · ${esc(ev.venue)} (sample)</span><h1 style="margin:8px 0">${esc(ev.theme)}</h1><p>${esc(ev.blurb)}</p>
+   <div class="seats">${Array.from({length:12},(_,i)=>`<i class="${i<t?'f':''}"></i>`).join('')}</div><p style="margin:4px 0">${t} of 12 seats taken · ${t>=8?'<span class="bd ok">Going ahead</span>':`${8-t} more guests needed for this dinner to go ahead`}</p>
+   <h2 style="margin:26px 0 4px">The menu</h2>${ev.courses.map((c,k)=>`<div class="course"><b>${k+1}</b><strong>${esc(c[0])}</strong><span style="color:var(--gold)">${esc(c[1])}</span><p>${esc(c[2])}</p></div>`).join('')}</div>
+   <div class="bkbox"><h2>Book</h2><p class="note">${cedi(ev.price)} per guest · ${left?left+' seats left':'Sold out'}</p>
+    <div class="og" style="grid-template-columns:1fr">${types.map(([k,n,d])=>`<label class="opt"><input type="radio" name="bt" data-bt="${k}" ${bk.type===k?'checked':''} ${left||k==='private'?'':'disabled'}><span><strong>${n}</strong><br><span class="note">${d}</span></span></label>`).join('')}</div>
+    ${bk.type==='private'?`<p>Private experiences are planned with you. Send a request and Bebette replies on WhatsApp with dates and a proposed menu.</p><button class="btn" data-act="private">Request a private experience</button>`:left?`
+    ${bk.type==='group'?`<div class="f"><span class="lbl">Seats</span><div class="qty"><button data-act="bs" data-d="-1" aria-label="Fewer seats">−</button><span>${bk.seats}</span><button data-act="bs" data-d="1" aria-label="More seats">+</button><span class="note">max ${left}</span></div></div>`:''}
+    <div class="f"><label for="bn">Name</label><input id="bn" data-bk="name" value="${esc(bk.name)}" autocomplete="name"></div>
+    <div class="f"><label for="bp">WhatsApp number</label><input id="bp" data-bk="phone" type="tel" value="${esc(bk.phone)}" autocomplete="tel"></div>
+    ${bk.type==='group'?`<div class="f"><label for="br">Special menu or experience requests</label><textarea id="br" data-bk="req" rows="3" placeholder="Dietary needs, a celebration, seating together…">${esc(bk.req)}</textarea></div>`:''}
+    <p class="err">${esc(bk.err)}</p>
+    <div class="foot" style="position:static"><span class="tot">${cedi(ev.price*seats)}</span><button class="btn" data-act="book">Reserve ${seats} seat${seats>1?'s':''}</button></div>
+    <p class="note">Seats are held for 30 minutes while you pay. If fewer than 8 guests book, Bebette contacts you to move your seat or refund it.</p>`:'<p>This dinner is full. Choose another date or request a private experience.</p>'}</div></div></div></section>`}
+
+// ---------- admin ----------
+const NEED=['Awaiting availability confirmation','Payment verification pending','Payment confirmed','Order processing','Preparing order','Ready for pickup','Dispatched'];
+const needs=o=>NEED.includes(o.status)&&!(o.status==='Awaiting availability confirmation'&&o.needsResub)&&!(o.kind==='atlas'&&o.status==='Payment confirmed');
+function adminView(){
+  const n=S.orders.filter(needs).length,ne=S.enquiries.filter(e=>e.status==='New').length;
+  const tabs=[['orders','Orders'+(n?' ('+n+')':'')],['stock','Availability & stock'],['lunch','Lunch menus'],['promos','Promos'],['atlas','Taste Atlas'],['enq','Enquiries'+(ne?' ('+ne+')':'')]];
+  const body={orders:aOrders,stock:aStock,lunch:aLunch,promos:aPromos,atlas:aAtlas,enq:aEnq}[atab]();
+  return `<section class="band"><div class="wrap"><div class="sh"><div><h1>Bebette's admin</h1><p class="note">Prototype back office. Changes update the customer site straight away, including other tabs in this browser.</p></div><button class="btn ghost" data-act="reset">Reset demo data</button></div>
+  <div class="atabs">${tabs.map(([k,l])=>`<button class="chip" data-act="atab" data-t="${k}" aria-pressed="${atab===k}">${l}</button>`).join('')}</div>${body}</div></section>`}
+function aOrders(){const list=S.orders.filter(o=>ofil==='all'||needs(o));
+  return `<div class="chips" style="margin-bottom:14px">${[['need','Needs action'],['all','All orders']].map(([k,l])=>`<button class="chip" data-act="ofil" data-f="${k}" aria-pressed="${ofil===k}">${l}</button>`).join('')}</div>${list.map(orderCard).join('')||'<p class="boxp">Nothing needs action right now. New orders appear here.</p>'}`}
+function orderCard(o){
+  const s=o.status,ok=it=>itemOK(it);
+  let act='';
+  if(s==='Awaiting availability confirmation'){
+    if(o.needsResub)act='<p class="st w">Waiting for the customer to swap or remove unavailable items.</p>';
+    else{const bad=live(o).some(it=>!ok(it));act=`<p class="lbl" style="margin:10px 0 6px">Check availability</p>${o.items.map((it,i)=>it.removed?'':`<label class="opt" style="margin-bottom:6px"><input type="checkbox" data-fl="${o.no}" value="${i}" ${ok(it)?'':'checked'}><span>${esc(it.name)} · ${esc(it.detail)} × ${it.qty}</span><span class="pr st ${ok(it)?'ok':'no'}">${ok(it)?'Available':'Unavailable'}</span></label>`).join('')}
+      <div class="acts"><button class="btn" data-act="av-ok" data-o="${o.no}" ${bad?'disabled':''}>All available · send payment details</button><button class="btn ghost" data-act="av-flag" data-o="${o.no}">Mark ticked unavailable & notify</button></div>${bad?'<p class="note">Some items are already blocked, so tick them and notify the customer.</p>':''}`}}
+  else if(s==='Awaiting payment')act=`<p>Reference <strong>${o.payRef}</strong> · <span data-cd="${o.payBy}"></span></p><div class="acts"><button class="btn ghost" data-act="expire" data-o="${o.no}">End payment window now (demo)</button></div>`;
+  else if(s==='Payment verification pending')act=`<p>Reference <strong>${o.payRef}</strong> · ${cedi(total(o))}</p>${o.proof?`<img class="proof" src="${o.proof}" alt="Payment screenshot for ${o.no}">`:''}<p class="st w">A screenshot is not proof. Check your MoMo or bank statement for this reference and amount before confirming.</p><div class="acts"><button class="btn" data-act="pay-ok" data-o="${o.no}">Payment received</button><button class="btn ghost" data-act="pay-no" data-o="${o.no}">Not received</button></div>`;
+  else if(o.kind==='food'&&s==='Payment confirmed')act=nx(o,'Order processing','Start processing');
+  else if(s==='Order processing')act=nx(o,'Preparing order','Mark as preparing');
+  else if(s==='Preparing order')act=o.fulfil.mode==='Pickup'?nx(o,'Ready for pickup','Ready for pickup'):`<div class="og" style="margin-top:10px"><div class="f" style="margin:0"><label for="dp-${o.no}">Delivery partner</label><select id="dp-${o.no}">${['Yango','Bolt','Uber','Own rider'].map(x=>`<option ${o.fulfil.partner===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="f" style="margin:0"><label for="di-${o.no}">Rider and tracking details</label><input id="di-${o.no}" placeholder="Rider name, phone or tracking link"></div></div><div class="acts"><button class="btn" data-act="dispatch" data-o="${o.no}">Dispatch</button></div>`;
+  else if(s==='Ready for pickup')act=nx(o,'Collected','Mark collected');
+  else if(s==='Dispatched')act=`<p>${esc(o.disp?.partner||'')} ${o.disp?.info?'· '+esc(o.disp.info):''}</p>`+nx(o,'Delivered','Mark delivered');
+  const fin=['Delivered','Collected','Cancelled'].includes(s)||(o.kind==='atlas'&&s==='Payment confirmed');
+  return `<article class="oc"><header><div><strong>${o.no}</strong> · ${esc(o.cust.name)} · ${esc(o.cust.phone)}<div class="note">${fmt(o.created)} · ${o.kind==='atlas'?'Taste Atlas · '+o.seats+' seat(s) · '+esc(o.btype):esc(o.fulfil.mode)+(o.fulfil.mode==='Delivery'?' · '+esc(o.fulfil.partner)+' · '+esc(o.fulfil.addr):'')}</div></div><div style="text-align:right"><span class="bd ${fin?'off':needs(o)?'hot':''}">${esc(s)}</span><div class="tot" style="font-size:20px">${cedi(total(o))}</div></div></header>
+   ${s==='Awaiting availability confirmation'&&!o.needsResub?'':o.items.filter(i=>!i.removed).map(it=>`<div class="it"><span>${esc(it.name)} · ${esc(it.detail)} × ${it.qty}</span><span>${cedi(it.price*it.qty)}</span></div>`).join('')}
+   ${o.note?`<p class="note">Note: ${esc(o.note)}</p>`:''}${o.req?`<p class="note">Requests: ${esc(o.req)}</p>`:''}${o.fb?`<p>Feedback: ${'★'.repeat(o.fb.v)} ${esc(o.fb.text)}</p>`:''}
+   ${act}${fin?'':`<div class="acts"><button class="btn ghost" style="min-height:40px" data-act="cancel" data-o="${o.no}">Cancel order</button></div>`}</article>`}
+const nx=(o,s,l)=>`<div class="acts"><button class="btn" data-act="next" data-o="${o.no}" data-s="${s}">${l}</button></div>`;
+function skuState(p,s){if(p.avail===false)return ['no','Product off'];if(!s.avail)return ['no','Temporarily unavailable'];if(s.stock!==null&&s.stock<=0)return ['no','Out of stock'];if(p.promo&&promoState(p)!=='live')return ['w','Promo '+promoState(p)];if(p.cat==='lunch'&&!lunchIds(today()).includes(p.id))return ['w','Not on today’s lunch'];if(s.stock!==null&&s.stock<=5)return ['w','Low stock'];return ['ok','Available']}
+function aStock(){return `<p class="note">Untick to block an option immediately; it stays blocked until you tick it again. Leave stock blank for items you don't count.</p>${CATS.filter(c=>c.id!=='atlas').map(c=>{const ps=S.products.filter(p=>p.cat===c.id);return `<h3 style="margin:22px 0 6px">${esc(c.n)}</h3><table class="t stack"><thead><tr><th>Item</th><th>Option</th><th>Price</th><th>Stock</th><th>Status</th><th>Available</th></tr></thead><tbody>${ps.map(p=>p.skus.map((s,i)=>{const [k,l]=skuState(p,s);return `<tr><td>${i?'':'<strong>'+esc(p.name)+'</strong>'}</td><td>${esc(s.label)}</td><td><input type="number" min="0" data-price="${p.id}|${i}" value="${s.price}" aria-label="Price"></td><td><input type="number" min="0" data-stock="${p.id}|${i}" value="${s.stock??''}" placeholder="not tracked" aria-label="Stock"></td><td><span class="st ${k}">${l}</span></td><td><input class="sw" type="checkbox" data-tog="${p.id}|${i}" ${s.avail?'checked':''} aria-label="Available"></td></tr>`}).join('')).join('')}</tbody></table>`}).join('')}`}
+function aLunch(){const ps=S.products.filter(p=>p.cat==='lunch');return `<div class="chips">${DAYS.map((d,i)=>`<button class="chip" data-act="aday" data-d="${i}" aria-pressed="${aday===i}">${d}${i===today()?' (today)':''}</button>`).join('')}</div>
+  <p class="note" style="margin-top:12px">Tick the dishes on the ${DAYS[aday]} menu. The site switches menus automatically each day. Use "Available today" to pull a dish that has run out.</p>
+  <table class="t stack"><thead><tr><th>Dish</th><th>Price</th><th>On ${DAYS[aday]}'s menu</th><th>Available today</th></tr></thead><tbody>${ps.map(p=>`<tr><td><strong>${esc(p.name)}</strong></td><td>${cedi(p.skus[0].price)}</td><td><input class="sw" type="checkbox" data-lday="${p.id}" ${lunchIds(aday).includes(p.id)?'checked':''} aria-label="On menu"></td><td><input class="sw" type="checkbox" data-ptog="${p.id}" ${p.avail!==false&&p.skus[0].avail?'checked':''} aria-label="Available"></td></tr>`).join('')}</tbody></table>`}
+function aPromos(){const ps=S.products.filter(p=>p.promo);return `<table class="t stack"><thead><tr><th>Offer</th><th>Price</th><th>Runs</th><th>Sold</th><th>Status</th><th>Actions</th></tr></thead><tbody>${ps.map(p=>{const q=p.promo,st=promoState(p),left=p.skus[0].stock;return `<tr><td><strong>${esc(p.name)}</strong></td><td><s>${cedi(q.was)}</s> ${cedi(p.skus[0].price)}</td><td>${fmt(q.start)} to ${fmt(q.end)}</td><td>${q.limit-left} of ${q.limit}</td><td><span class="st ${st==='live'?'ok':st==='scheduled'?'w':'no'}">${st}</span></td><td><div class="chips"><button class="chip" data-act="ptgl" data-p="${p.id}">${q.active?'Pause':'Activate'}</button><button class="chip" data-act="pext" data-p="${p.id}">+1 day</button><button class="chip" data-act="prst" data-p="${p.id}">Restock</button></div></td></tr>`}).join('')}</tbody></table>`}
+function aAtlas(){const pr=S.enquiries.filter(e=>e.type==='Private Taste Atlas experience');return S.events.map(ev=>{const t=taken(ev),bs=S.orders.filter(o=>o.kind==='atlas'&&o.ev===ev.id);return `<div class="oc"><header><div><strong>${esc(ev.theme)}</strong><div class="note">${fmt(ev.when)} · ${cedi(ev.price)} · ${ev.courses.length} courses</div></div><span class="bd ${t>=8?'ok':''}">${t}/12 seats · ${t>=8?'minimum met':(8-t)+' to minimum'}</span></header>
+  <p class="note">${ev.seed} seats were booked before this demo started.</p>${bs.length?`<table class="t stack"><thead><tr><th>Ticket</th><th>Guest</th><th>Type</th><th>Seats</th><th>Status</th></tr></thead><tbody>${bs.map(o=>`<tr><td>${o.no}</td><td>${esc(o.cust.name)}</td><td>${esc(o.btype)}</td><td>${o.seats}</td><td>${esc(o.status)}</td></tr>`).join('')}</tbody></table>`:''}</div>`}).join('')+`<h3 style="margin:20px 0 8px">Private experience requests</h3>${pr.map(enqCard).join('')||'<p class="note">None yet.</p>'}`}
+function enqCard(e){return `<div class="oc"><header><div><strong>${esc(e.type)}</strong> · ${e.id}<div class="note">${fmt(e.t)} · ${esc(e.name)} · ${esc(e.phone)}</div></div><select data-enq="${e.id}" aria-label="Status" style="min-height:40px;border-radius:10px;padding:6px">${['New','In progress','Resolved'].map(s=>`<option ${e.status===s?'selected':''}>${s}</option>`).join('')}</select></header><p style="margin:6px 0;white-space:pre-line">${esc(e.text)}</p>${e.file?`<p class="note">Attachment: ${esc(e.file)}</p>`:''}<a class="btn ghost" style="min-height:40px" href="https://wa.me/233${esc(String(e.phone).replace(/\D/g,'').replace(/^0/,''))}" target="_blank" rel="noopener">Reply on WhatsApp</a></div>`}
+function aEnq(){return S.enquiries.map(enqCard).join('')||'<p class="boxp">No enquiries yet. Customers send them from the WhatsApp button.</p>'}
+
+// ---------- sheets ----------
+function openSheet(k){sheet=k;$('#sheet').classList.add('on');document.body.style.overflow='hidden';renderSheet();$('#panel').scrollTop=0;setTimeout(()=>$('#panel .x')?.focus(),30)}
+function closeSheet(){sheet=null;$('#sheet').classList.remove('on');document.body.style.overflow='';updCart()}
+function renderSheet(){const p=$('#panel'),st=p.scrollTop;p.innerHTML='<button class="x" data-act="close" aria-label="Close">×</button>'+({product:productSheet,builder:builderSheet,cart:cartSheet,checkout:checkoutSheet,chat:chatSheet,private:privateSheet}[sheet]||(()=>''))();p.scrollTop=st}
+function productSheet(){
+  const p=prod(sel.pid),s=sel.sku!=null?p.skus[sel.sku]:null,h=(p.hue+(sel.sku||0)*26)%360,why=productLive(p)?'':whyNot(p);
+  return `<h2>${esc(p.name)}</h2><p class="note" style="margin:4px 0 0">${esc(p.desc)}</p>
+  <div class="gal" tabindex="0" aria-label="Photos">${[0,1,2].map(v=>`<div>${pic(p.kind,h,v)}</div>`).join('')}</div><p class="note">Swipe for more photos${s?' of '+esc(s.label):''} · sample images</p>
+  ${p.skus.length>1?'<p class="lbl">Choose an option</p>':''}<div class="chips">${p.skus.map((x,i)=>{const ok=skuOK(p,x);return `<button class="chip" data-act="sku" data-i="${i}" aria-pressed="${sel.sku===i}" ${ok?'':'disabled'}>${esc(x.label)}${ok?'':' · unavailable'}</button>`}).join('')}</div>
+  ${p.bulk?`<div class="f"><label for="bd">Fulfilment date and time</label><input id="bd" type="datetime-local" min="${localISO(now()+72*H+5*M)}" value="${esc(sel.date)}"><span class="note">Bulk meals need 72 hours. Earliest: ${fmt(now()+72*H)}</span></div>`:''}
+  ${why?`<p class="err">${esc(why)}</p>`:''}<p class="err">${esc(sel.err)}</p>
+  <div class="foot"><div>${s?`<div class="tot">${cedi(s.price*sel.qty)}</div>${p.promo?`<s>${cedi(p.promo.was*sel.qty)}</s>`:''}${s.stock!==null&&s.stock<=5?` <span class="st w">${s.stock} left</span>`:''}`:'<span class="note">Choose an option to see its price</span>'}</div>
+  <div class="qty"><button data-act="pq" data-d="-1" aria-label="Fewer">−</button><span>${sel.qty}</span><button data-act="pq" data-d="1" aria-label="More">+</button></div><button class="btn" data-act="add" ${s&&skuOK(p,s)?'':'disabled'}>Add to cart</button></div>`}
+const bTotal=()=>{const b=BUILDERS[bsel.k];return b.base+b.groups.reduce((a,g,gi)=>a+bsel.pick[gi].reduce((x,i)=>x+g.o[i][1],0),0)};
+function builderSheet(){const b=BUILDERS[bsel.k];
+  return `<h2>${esc(b.n)}</h2><p class="note">${b.base?esc(b.baseLabel)+' '+cedi(b.base)+' · ':''}Pick what you like; the price adds up as you go.</p>
+  ${b.groups.map((g,gi)=>`<div class="f"><div class="lbl">${esc(g.n)} <span class="note">${g.many?'choose any':'choose one'}</span></div><div class="og">${g.o.map((o,i)=>`<label class="opt"><input type="${g.many?'checkbox':'radio'}" name="bg${gi}" data-bg="${gi}" value="${i}" ${bsel.pick[gi].includes(i)?'checked':''}><span>${esc(o[0])}</span><span class="pr">${o[1]?'+'+cedi(o[1]):''}</span></label>`).join('')}</div></div>`).join('')}
+  <p class="err" id="berr">${esc(bsel.err)}</p><div class="foot"><div class="tot" id="btot">${cedi(bTotal()*bsel.qty)}</div><div class="qty"><button data-act="bq" data-d="-1" aria-label="Fewer">−</button><span>${bsel.qty}</span><button data-act="bq" data-d="1" aria-label="More">+</button></div><button class="btn" data-act="badd">Add to cart</button></div>`}
+function cartSheet(){if(!S.cart.length)return '<h2>Your cart</h2><p>Your cart is empty.</p><a class="btn" href="#home" data-act="close">Browse the menu</a><div style="height:20px"></div>';
+  return `<h2>Your cart</h2>${S.cart.map((l,i)=>`<div class="it"><div><strong>${esc(l.name)}</strong><div class="note">${esc(l.detail)}</div></div><div style="text-align:right;display:grid;gap:4px;justify-items:end"><span>${cedi(l.price*l.qty)}</span><div class="qty"><button data-act="lq" data-i="${i}" data-d="-1" aria-label="Fewer">−</button><span>${l.qty}</span><button data-act="lq" data-i="${i}" data-d="1" aria-label="More">+</button></div></div></div>`).join('')}
+  <div class="foot"><div><span class="note">Subtotal</span><div class="tot">${cedi(cartTotal())}</div></div><button class="btn" data-act="checkout">Checkout</button></div>`}
+function checkoutSheet(){const bl=S.cart.filter(l=>l.date);
+  return `<h2>Checkout</h2><div class="f"><div class="lbl">Delivery or pickup</div><div class="og">${['Delivery','Pickup'].map(m=>`<label class="opt"><input type="radio" name="mode" data-ck="mode" value="${m}" ${ck.mode===m?'checked':''}>${m}</label>`).join('')}</div></div>
+  ${ck.mode==='Delivery'?`<div class="f"><div class="lbl">Rider</div><div class="og">${['Yango','Bolt','Uber','Bebette chooses'].map(m=>`<label class="opt"><input type="radio" name="partner" data-ck="partner" value="${m}" ${ck.partner===m?'checked':''}>${m}</label>`).join('')}</div><span class="note">We book the rider. You pay the delivery fee to the rider on arrival.</span></div>
+   <div class="f"><label for="ca">Delivery address</label><input id="ca" data-ck="addr" value="${esc(ck.addr)}" placeholder="Area, street, landmark" autocomplete="street-address"></div>`:`<div class="boxp"><strong>Collect from</strong><br>${PICKUP} (sample)<br><span class="note">We message you when it's ready. Show your order number at the counter.</span></div>`}
+  <div class="f"><label for="cn">Name</label><input id="cn" data-ck="name" value="${esc(ck.name)}" autocomplete="name"></div>
+  <div class="f"><label for="cph">WhatsApp number</label><input id="cph" data-ck="phone" type="tel" value="${esc(ck.phone)}" placeholder="024 123 4567" autocomplete="tel"></div>
+  <div class="f"><label for="cnt">Note for the kitchen</label><input id="cnt" data-ck="note" value="${esc(ck.note)}" placeholder="Less pepper, no onions…"></div>
+  ${bl.length?`<div class="boxp hl">Bulk items are made for their scheduled time: ${bl.map(l=>esc(l.name)+' on '+fmt(l.date)).join('; ')}.</div>`:''}
+  <p class="err" id="ckerr"></p><div class="foot"><div><span class="note">Total</span><div class="tot">${cedi(cartTotal())}</div></div><button class="btn" data-act="submit">Submit order</button></div>
+  <p class="note" style="margin-top:-6px;padding-bottom:16px">Nothing is charged yet. We confirm availability first, then send your payment reference.</p>`}
+function chatSheet(){
+  const greet=`<div class="wa">Welcome to Bebette's!\n\nThank you for reaching out. We're delighted to have you here.\n\nHow may we assist you today?</div>`;
+  if(chat.step==='ack')return `<h2>WhatsApp</h2>${greet}<div class="wa">${esc(chat.ack)}</div><button class="btn" data-act="close">Done</button><div style="height:20px"></div>`;
+  if(chat.step==='enq')return `<h2>Make an enquiry</h2><div class="f"><label for="en">Name</label><input id="en" autocomplete="name"></div><div class="f"><label for="ep">WhatsApp number</label><input id="ep" type="tel" autocomplete="tel"></div>
+   <div class="f"><label for="et">Enquiry type</label><select id="et">${['General question','Catering or bulk order','Bakery and celebration cakes','Taste Atlas','Store products','Feedback or complaint','Other'].map(x=>`<option>${x}</option>`).join('')}</select></div>
+   <div class="f"><label for="ed">Tell us more</label><textarea id="ed" rows="4"></textarea></div><div class="f"><label for="ea">Attachment (optional)</label><input id="ea" type="file"></div>
+   <p class="err" id="eerr"></p><div class="foot"><button class="btn ghost" data-act="wa" data-i="back">Back</button><button class="btn" data-act="enqsend">Send enquiry</button></div>`;
+  return `<h2>WhatsApp</h2><p class="note">Preview of Bebette's automatic WhatsApp greeting. In the live version this runs on the WhatsApp Business Platform.</p>${greet}
+   <div class="og" style="grid-template-columns:1fr;padding-bottom:20px">${['Make an enquiry','Place an order','Track my order','Explore our culinary experiences','Speak to our team'].map((t,i)=>`<button class="chip" data-act="wa" data-i="${i}">${i+1}. ${t}</button>`).join('')}
+   ${chat.team?`<div class="boxp" style="margin:4px 0">Message the team on ${WA_SHOW}. <a href="https://wa.me/${WA}" target="_blank" rel="noopener">Open WhatsApp</a></div>`:''}</div>`}
+function privateSheet(){if(priv.done)return `<h2>Request sent</h2><div class="wa">${esc(priv.done)}</div><button class="btn" data-act="close">Done</button><div style="height:20px"></div>`;
+  return `<h2>Private Taste Atlas experience</h2><p class="note">For groups of 8 to 12. Bebette replies on WhatsApp with dates and a proposed menu.</p>
+  <div class="f"><label for="pn">Name</label><input id="pn" autocomplete="name"></div><div class="f"><label for="pp">WhatsApp number</label><input id="pp" type="tel" autocomplete="tel"></div>
+  <div class="f"><label for="pg">Guests</label><input id="pg" type="number" min="8" max="12" value="10"></div><div class="f"><label for="pd">Preferred date</label><input id="pd" type="date" min="${localISO(now()+7*D).slice(0,10)}"></div>
+  <div class="f"><label for="pi">Occasion, region or ideas</label><textarea id="pi" rows="3" placeholder="A birthday; we'd love Japanese or Ethiopian; one vegetarian guest"></textarea></div>
+  <p class="err" id="perr2"></p><div class="foot"><button class="btn" data-act="privsend">Send request</button></div>`}
+
+// ---------- actions ----------
+const phoneOK=v=>String(v).replace(/\D/g,'').length>=9;
+function addLine(l){const m=S.cart.find(x=>!x.custom&&!l.custom&&x.pid===l.pid&&x.sku===l.sku&&x.date===l.date);if(m)m.qty+=l.qty;else S.cart.push(l);save();updCart()}
+function addFromSheet(){const p=prod(sel.pid),s=p.skus[sel.sku];
+  let date=null;if(p.bulk){date=sel.date?new Date(sel.date).getTime():NaN;if(!(date>=now()+72*H)){sel.err='Bulk meals need at least 72 hours’ notice. Choose a time after '+fmt(now()+72*H)+'.';renderSheet();return}}
+  const inCart=S.cart.filter(x=>x.pid===p.id&&x.sku===s.id).reduce((a,x)=>a+x.qty,0);
+  if(!skuOK(p,s,sel.qty+inCart)){sel.err=s.stock!==null?'Only '+s.stock+' available.':'This option is unavailable.';renderSheet();return}
+  addLine({pid:p.id,sku:s.id,name:p.name,detail:s.label+(date?' · for '+fmt(date):''),price:s.price,qty:sel.qty,date});closeSheet();toast('Added '+p.name)}
+function submitOrder(){
+  const e=m=>{$('#ckerr').textContent=m};
+  if(!ck.name.trim())return e('Add your name.');if(!phoneOK(ck.phone))return e('Add a WhatsApp number we can reach.');if(ck.mode==='Delivery'&&!ck.addr.trim())return e('Add your delivery address.');
+  const bad=S.cart.filter(l=>!l.custom&&!itemOK(l));if(bad.length)return e('No longer available: '+bad.map(l=>l.name+' ('+l.detail+')').join(', ')+'. Remove it from your cart.');
+  const late=S.cart.filter(l=>l.date&&l.date<now()+72*H);if(late.length)return e('Bulk items need 72 hours’ notice. Remove and re-add: '+late.map(l=>l.name).join(', '));
+  const o={no:'BB-'+(++S.seq),kind:'food',created:now(),items:S.cart.map(l=>({...l})),fulfil:{mode:ck.mode,partner:ck.partner,addr:ck.addr},cust:{name:ck.name.trim(),phone:ck.phone.trim()},note:ck.note,status:'',hist:[],flag:[]};
+  hist(o,'Order received','',`Hi ${o.cust.name.split(' ')[0]}, thanks for your order ${o.no}. We’re checking that everything is available and will send your payment details shortly.`);
+  hist(o,'Awaiting availability confirmation');S.orders.unshift(o);S.mine.unshift(o.no);S.cart=[];save();closeSheet();trackNo=o.no;location.hash='#track';if(R.v==='track')render()}
+function payMsg(o){return `Good news, ${o.cust.name.split(' ')[0]}! ${o.kind==='atlas'?'Your seats are held':'Everything in '+o.no+' is available'}.\nAmount: ${cedi(total(o))}\nMoMo: ${MOMO}\nReference: ${o.payRef}\nPlease pay by ${fmtT(o.payBy)} (30 minutes) and send your screenshot.`}
+function confirmAvail(o){o.flag=[];hist(o,'Availability confirmed');o.payRef=rnd('PAY');o.payBy=now()+30*M;o.reminded=0;hist(o,'Awaiting payment','Payment window: 30 minutes',payMsg(o))}
+const MSG={'Order processing':o=>`Payment confirmed for ${o.no}. Your order is in the kitchen queue.`,'Preparing order':o=>`We’re preparing ${o.no} now.`,'Ready for pickup':o=>`${o.no} is ready! Collect it at ${PICKUP} and show your order number.`,'Delivered':()=>THANKS,'Collected':()=>THANKS};
+function book(){const ev=S.events.find(e=>e.id===bk.ev),left=12-taken(ev),seats=bk.type==='seat'?1:bk.seats;
+  const err=m=>{bk.err=m;render()};
+  if(!bk.name.trim())return err('Add your name.');if(!phoneOK(bk.phone))return err('Add a WhatsApp number.');if(seats>left)return err('Only '+left+' seats left.');if(bk.type==='group'&&seats<2)return err('Group reservations are for 2 or more seats.');
+  const o={no:'TA-'+(++S.seq),kind:'atlas',ev:ev.id,seats,btype:bk.type==='seat'?'Individual seat':'Group reservation',req:bk.req,created:now(),items:[{name:'Taste Atlas · '+ev.theme,detail:fmt(ev.when),price:ev.price,qty:seats,atlas:true}],fulfil:{mode:'Event'},cust:{name:bk.name.trim(),phone:bk.phone.trim()},status:'',hist:[],flag:[]};
+  hist(o,'Order received','',`Hi ${o.cust.name.split(' ')[0]}, we’ve received your Taste Atlas booking ${o.no}.`);hist(o,'Availability confirmed',seats+' seat(s) held for 30 minutes');o.payRef=rnd('PAY');o.payBy=now()+30*M;hist(o,'Awaiting payment','',payMsg(o));
+  S.orders.unshift(o);S.mine.unshift(o.no);bk.ev=null;save();trackNo=o.no;location.hash='#track'}
+function readImg(file,cb){const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,480/im.width),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);cb(c.toDataURL('image/jpeg',.7))};im.onerror=()=>toast('That file isn’t an image.');im.src=r.result};r.readAsDataURL(file)}
+
+document.addEventListener('click',e=>{
+  if(e.target.id==='sheet'){closeSheet();return}
+  const a=e.target.closest('[data-act]');if(!a)return;
+  const act=a.dataset.act,o=a.dataset.o?S.orders.find(x=>x.no===a.dataset.o):null;
+  const done=()=>{save();render()};
+  switch(act){
+   case 'mode':location.hash=a.dataset.m==='admin'?'#admin':'#home';break;
+   case 'p':sel={pid:a.dataset.p,sku:null,qty:1,date:'',err:''};{const p=prod(sel.pid);if(p.skus.length===1)sel.sku=0}openSheet('product');break;
+   case 'build':{const b=BUILDERS[a.dataset.k];bsel={k:a.dataset.k,qty:1,err:'',pick:b.groups.map(g=>g.many?[]:[0])};openSheet('builder');break}
+   case 'close':closeSheet();break;
+   case 'sku':sel.sku=+a.dataset.i;sel.err='';renderSheet();break;
+   case 'pq':sel.qty=Math.max(1,Math.min(50,sel.qty+ +a.dataset.d));sel.err='';renderSheet();break;
+   case 'add':addFromSheet();break;
+   case 'bq':bsel.qty=Math.max(1,Math.min(20,bsel.qty+ +a.dataset.d));renderSheet();break;
+   case 'badd':{const b=BUILDERS[bsel.k];if(b.need.length&&!b.need.some(gi=>bsel.pick[gi].length)){bsel.err='Pick at least one '+b.need.map(gi=>b.groups[gi].n.toLowerCase()).join(' or ')+' item.';renderSheet();return}
+     const det=b.groups.flatMap((g,gi)=>bsel.pick[gi].map(i=>g.o[i][0])).filter(x=>!/^No /.test(x));addLine({pid:'custom-'+bsel.k,sku:null,name:b.n,detail:(b.baseLabel?b.baseLabel+' · ':'')+det.join(', '),price:bTotal(),qty:bsel.qty,custom:true,date:null});closeSheet();toast('Added '+b.n);break}
+   case 'cart':openSheet('cart');break;
+   case 'lq':{const l=S.cart[+a.dataset.i],d=+a.dataset.d;if(d>0&&!l.custom){const p=prod(l.pid),s=p&&p.skus.find(x=>x.id===l.sku);if(!skuOK(p,s,l.qty+1)){toast('No more available');return}}l.qty+=d;if(l.qty<=0)S.cart.splice(+a.dataset.i,1);save();updCart();renderSheet();break}
+   case 'checkout':openSheet('checkout');break;
+   case 'submit':submitOrder();break;
+   case 'chat':chat={step:'menu'};openSheet('chat');break;
+   case 'wa':{const i=a.dataset.i;if(i==='back')chat.step='menu';else if(i==='0')chat.step='enq';else if(i==='4')chat.team=1;else{closeSheet();location.hash=['','#home','#track','#atlas'][+i];return}renderSheet();break}
+   case 'enqsend':{const n=$('#en').value.trim(),p=$('#ep').value.trim(),d=$('#ed').value.trim();if(!n||!phoneOK(p)||!d){$('#eerr').textContent='Add your name, WhatsApp number and a short description.';return}
+     const q={id:rnd('ENQ'),type:$('#et').value,name:n,phone:p,text:d,file:$('#ea').files[0]?.name||'',t:now(),status:'New'};S.enquiries.unshift(q);save();chat.step='ack';chat.ack=`Thanks ${n.split(' ')[0]}, we’ve received your enquiry ${q.id}. A member of the team will reply here shortly.`;renderSheet();break}
+   case 'private':priv={};openSheet('private');break;
+   case 'privsend':{const n=$('#pn').value.trim(),p=$('#pp').value.trim(),g=+$('#pg').value;if(!n||!phoneOK(p)){$('#perr2').textContent='Add your name and WhatsApp number.';return}if(!(g>=8&&g<=12)){$('#perr2').textContent='Private experiences are for 8 to 12 guests.';return}
+     const q={id:rnd('ENQ'),type:'Private Taste Atlas experience',name:n,phone:p,text:`Guests: ${g}\nPreferred date: ${$('#pd').value||'flexible'}\n${$('#pi').value}`,t:now(),status:'New'};S.enquiries.unshift(q);save();priv.done=`Thank you, ${n.split(' ')[0]}! Your private experience request ${q.id} is in. We’ll reply on WhatsApp with dates and a proposed menu.`;renderSheet();break}
+   case 'scroll':document.getElementById(a.dataset.to)?.scrollIntoView({behavior:'smooth'});break;
+   case 'lday':lday=+a.dataset.d;render();break;
+   case 'bs':{const ev=S.events.find(x=>x.id===bk.ev);bk.seats=Math.max(2,Math.min(12-taken(ev),bk.seats+ +a.dataset.d));render();break}
+   case 'book':book();break;
+   case 'trk':trackNo=a.dataset.n;render();break;
+   case 'swap':{const i=+a.dataset.i,it=o.items[i],p=prod(it.pid),s=p.skus.find(x=>x.id===+a.dataset.s);it.sku=s.id;it.price=s.price;it.detail=s.label+(it.date?' · for '+fmt(it.date):'');o.flag=o.flag.filter(x=>x!==i);done();break}
+   case 'rm':{const i=+a.dataset.i;o.items[i].removed=true;o.flag=o.flag.filter(x=>x!==i);done();break}
+   case 'resub':o.needsResub=false;if(!live(o).length)hist(o,'Cancelled','Cancelled by customer after items were unavailable');else hist(o,'Awaiting availability confirmation','Order updated and resubmitted by customer',`Thanks! We’ve received your updated order ${o.no} (${cedi(total(o))}) and are checking it now.`);done();break;
+   case 'star':fbv[o.no]=+a.dataset.v;render();break;
+   case 'fb':if(!fbv[o.no]){toast('Tap a star rating first');return}o.fb={v:fbv[o.no],text:$('#fbt').value.trim(),t:now()};done();toast('Thank you for your feedback');break;
+   case 'reorder':{let add=0,skip=0;live(o).forEach(it=>{if(it.custom){addLine({...it,removed:false});add++;return}const p=prod(it.pid),s=p&&p.skus.find(x=>x.id===it.sku);if(!p||p.bulk||!skuOK(p,s,it.qty)){skip++;return}addLine({pid:p.id,sku:s.id,name:p.name,detail:s.label,price:s.price,qty:it.qty,date:null});add++});toast(add+' item(s) added'+(skip?', '+skip+' unavailable or need a new date':''));if(add)openSheet('cart');break}
+   case 'atab':atab=a.dataset.t;render();break;
+   case 'ofil':ofil=a.dataset.f;render();break;
+   case 'av-ok':confirmAvail(o);done();toast('Payment details sent to '+o.cust.name);break;
+   case 'av-flag':{const idx=$$(`[data-fl="${o.no}"]:checked`).map(x=>+x.value);if(!idx.length){toast('Tick the unavailable items first');return}
+     idx.forEach(i=>{const it=o.items[i],p=prod(it.pid),s=p&&p.skus.find(x=>x.id===it.sku);if(s)s.avail=false});o.flag=idx;o.needsResub=true;const names=idx.map(i=>o.items[i].name+' ('+o.items[i].detail+')').join(', ');
+     o.hist.push({s:o.status,t:now(),note:'Unavailable: '+names+'. Blocked for new orders.',msg:`Sorry, ${names} ${idx.length>1?'are':'is'} unavailable right now. Please swap or remove ${idx.length>1?'them':'it'} on your tracking page for ${o.no}, then resubmit.`});done();break}
+   case 'pay-ok':hist(o,'Payment confirmed','Receipt checked against account by admin',o.kind==='atlas'?`Your seat${o.seats>1?'s are':' is'} confirmed! Ticket ${o.no}. See you on ${fmt(S.events.find(x=>x.id===o.ev).when)}.`:`Payment received for ${o.no}. Thank you!`);
+     live(o).forEach(it=>{const p=prod(it.pid),s=p&&p.skus.find(x=>x.id===it.sku);if(s&&s.stock!==null)s.stock=Math.max(0,s.stock-it.qty)});done();break;
+   case 'pay-no':o.proof=null;o.payBy=Math.max(o.payBy,now()+15*M);hist(o,'Awaiting payment','Payment not found in account; customer asked to check and resend',`We couldn’t find a payment with reference ${o.payRef} yet. Please check the amount and reference and send your screenshot again by ${fmtT(o.payBy)}.`);done();break;
+   case 'next':{const s=a.dataset.s;hist(o,s,'',MSG[s]?MSG[s](o):'');done();break}
+   case 'dispatch':{const partner=$('#dp-'+o.no).value,info=$('#di-'+o.no).value.trim();o.disp={partner,info};hist(o,'Dispatched','Rider booked on '+partner+(info?': '+info:''),`${o.no} is on its way with ${partner}.${info?' '+info:''}`);done();break}
+   case 'cancel':hist(o,'Cancelled','Cancelled by Bebette’s',`Sorry, order ${o.no} has been cancelled. Please message us if you have questions.`);done();break;
+   case 'expire':o.payBy=now()-1;tick();break;
+   case 'aday':aday=+a.dataset.d;render();break;
+   case 'ptgl':{const p=prod(a.dataset.p);p.promo.active=!p.promo.active;done();break}
+   case 'pext':{const p=prod(a.dataset.p);p.promo.end+=D;done();break}
+   case 'prst':{const p=prod(a.dataset.p);p.skus[0].stock=p.promo.limit;done();break}
+   case 'reset':if(a.dataset.armed){localStorage.removeItem(KEY);const r=seed();S=r.st;hist(r.o1,'Order received');hist(r.o1,'Awaiting availability confirmation');['Order received','Awaiting availability confirmation','Availability confirmed','Awaiting payment','Payment verification pending'].forEach(s=>hist(r.o2,s));done();toast('Demo data reset')}else{a.dataset.armed=1;a.textContent='Tap again to reset';setTimeout(()=>{a.textContent='Reset demo data';delete a.dataset.armed},3000)}break;
+  }
+});
+document.addEventListener('input',e=>{const t=e.target;
+  if(t.id==='bd'){sel.date=t.value;sel.err='';return}
+  if(t.dataset.ck&&t.type!=='radio'){ck[t.dataset.ck]=t.value;return}
+  if(t.dataset.bk){bk[t.dataset.bk]=t.value;return}
+  if(t.id==='srch'){Q=t.value;if(location.hash!=='#search')location.hash='#search';else render()}});
+document.addEventListener('change',e=>{const t=e.target,ds=t.dataset;
+  if(ds.bg!==undefined){const gi=+ds.bg,i=+t.value,g=BUILDERS[bsel.k].groups[gi];if(g.many){bsel.pick[gi]=t.checked?[...bsel.pick[gi],i]:bsel.pick[gi].filter(x=>x!==i)}else bsel.pick[gi]=[i];bsel.err='';$('#btot').textContent=cedi(bTotal()*bsel.qty);$('#berr').textContent='';return}
+  if(ds.ck&&t.type==='radio'){ck[ds.ck]=t.value;renderSheet();return}
+  if(ds.bt){bk.type=ds.bt;bk.err='';render();return}
+  if(ds.up){const o=S.orders.find(x=>x.no===ds.up),f=t.files[0];if(!f)return;readImg(f,url=>{if(o.status!=='Awaiting payment')return;o.proof=url;hist(o,'Payment verification pending','Screenshot uploaded by customer',`Thanks, we’ve received your payment screenshot for ${o.no}. We’ll confirm as soon as the payment shows in our account.`);save();render()});return}
+  const sp=(v)=>{const [pid,i]=v.split('|');return [prod(pid),+i]};
+  if(ds.tog){const [p,i]=sp(ds.tog);p.skus[i].avail=t.checked;save();render();return}
+  if(ds.stock){const [p,i]=sp(ds.stock);p.skus[i].stock=t.value===''?null:Math.max(0,parseInt(t.value,10)||0);save();render();return}
+  if(ds.price){const [p,i]=sp(ds.price);const v=parseFloat(t.value);if(v>=0)p.skus[i].price=v;save();render();return}
+  if(ds.lday){const l=S.lunch[aday]||(S.lunch[aday]=[]);S.lunch[aday]=t.checked?[...new Set([...l,ds.lday])]:l.filter(x=>x!==ds.lday);save();render();return}
+  if(ds.ptog){const p=prod(ds.ptog);p.avail=t.checked;p.skus.forEach(s=>s.avail=t.checked);save();render();return}
+  if(ds.enq){const q=S.enquiries.find(x=>x.id===ds.enq);q.status=t.value;save();render();return}});
+document.addEventListener('submit',e=>{if(e.target.dataset.form==='track'){e.preventDefault();trackNo=$('#tq').value.trim().toUpperCase();render()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet)closeSheet()});
+
+// ---------- render & timers ----------
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',2600)}
+function updCart(){const n=cartCount();$('#ctn').textContent=n;$('#cbn').textContent=n+(n===1?' item':' items');$('#cbt').textContent=cedi(cartTotal());$('#cartbar').classList.toggle('on',n>0&&mode==='cust'&&!sheet&&R.v!=='track')}
+function render(){
+  $$('.seg2 button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));
+  $('#app').innerHTML=mode==='admin'?adminView():R.v==='cat'?catView(R.c):R.v==='event'?eventView(R.id):R.v==='track'?trackView():R.v==='atlas'?atlasView():R.v==='search'?searchView():R.v==='faq'?faqView():homeView();
+  updCart();updCd()}
+function updCd(){$$('[data-cd]').forEach(el=>{const l=+el.dataset.cd-now();el.textContent=l<=0?'Expired':Math.floor(l/M)+':'+pad(Math.floor(l%M/1000))+' left to pay'});
+  $$('[data-end]').forEach(el=>{const l=+el.dataset.end-now();el.textContent=l<=0?'Ended':'Ends in '+dur(l)})}
+let sig='';
+function tick(){let ch=false;
+  for(const o of S.orders){if(o.status!=='Awaiting payment')continue;const l=o.payBy-now();
+    if(l<=0){hist(o,'Cancelled','Payment window expired; cancelled automatically',`${o.no} was cancelled because payment wasn’t received within 30 minutes. You’re welcome to order again.`);ch=true}
+    else if(l<10*M&&!o.reminded){o.reminded=1;o.hist.push({s:o.status,t:now(),note:'Payment reminder sent',msg:`Reminder: about 10 minutes left to pay for ${o.no}. Reference ${o.payRef}.`});ch=true}}
+  const ns=S.products.filter(p=>p.promo).map(promoState).join()+today();
+  if(ns!==sig){if(sig)ch=true;sig=ns}
+  if(ch){save();render()}else updCd()}
+function route(){const h=location.hash.slice(1)||'home';
+  mode=h==='admin'?'admin':'cust';
+  if(h.startsWith('c-')){if(R.c!==h.slice(2))lday=null;R={v:'cat',c:h.slice(2)}}
+  else if(h.startsWith('ev-'))R={v:'event',id:h.slice(3)};
+  else R={v:['home','track','atlas','search','faq','admin'].includes(h)?h:'home'};
+  if(sheet)closeSheet();render();if(R.v!=='search')scrollTo(0,0)}
+addEventListener('hashchange',route);
+save();route();tick();setInterval(tick,1000);
+}
+</script>
+</body>
+</html>
