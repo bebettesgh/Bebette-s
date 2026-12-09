@@ -1,4 +1,5 @@
 import BebettesApp from "@/components/BebettesApp";
+import Phase3Extras from "@/components/Phase3Extras";
 import { INITIAL_EVENTS, INITIAL_PRODUCTS, type CatalogProduct, type TasteAtlasEventItem } from "@/lib/catalog";
 import { prisma } from "@/lib/prisma";
 
@@ -63,5 +64,10 @@ async function loadData(): Promise<{
 
 export default async function HomePage() {
   const { products, events } = await loadData();
-  return <BebettesApp products={products} initialEvents={events} />;
+  return (
+    <>
+      <BebettesApp products={products} initialEvents={events} />
+      <Phase3Extras />
+    </>
+  );
 }
