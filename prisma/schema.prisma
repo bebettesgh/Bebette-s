@@ -1,0 +1,113 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  slug        String    @unique
+  name        String
+  description String?
+  sortOrder   Int       @default(0)
+  products    Product[]
+  createdAt   DateTime  @default(now())
+}
+
+model Product {
+  id              String       @id @default(cuid())
+  slug            String       @unique
+  name            String
+  description     String
+  categoryId      String
+  category        Category     @relation(fields: [categoryId], references: [id])
+  isAvailable     Boolean      @default(true)
+  isCustomBuilder Boolean      @default(false)
+  leadTimeHours   Int          @default(0)
+  skus            ProductSku[]
+  createdAt       DateTime     @default(now())
+}
+
+model ProductSku {
+  id          String      @id @default(cuid())
+  productId   String
+  product     Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name        String
+  priceGhs    Int
+  isAvailable Boolean     @default(true)
+  imageUrl    String?
+  orderItems  OrderItem[]
+}
+
+model Order {
+  id              String          @id @default(cuid())
+  reference       String          @unique
+  customerName    String
+  customerPhone   String
+  fulfillmentType String          // "DELIVERY" | "COLLECTION"
+  deliveryAddress String?
+  notes           String?
+  status          String          @default("PENDING_PAYMENT") // PENDING_PAYMENT | PAYMENT_SUBMITTED | CONFIRMED | PREPARING | OUT_FOR_DELIVERY | COMPLETED
+  totalGhs        Int
+  paymentDeadline DateTime
+  paymentProofUrl String?
+  paymentMethod   String?
+  items           OrderItem[]
+  trackingEvents  TrackingEvent[]
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+}
+
+model OrderItem {
+  id              String     @id @default(cuid())
+  orderId         String
+  order           Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  skuId           String
+  sku             ProductSku @relation(fields: [skuId], references: [id])
+  productName     String
+  skuName         String
+  unitPriceGhs    Int
+  quantity        Int
+  customNotes     String?
+}
+
+model TrackingEvent {
+  id        String   @id @default(cuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status    String
+  note      String
+  createdAt DateTime @default(now())
+}
+
+model TasteAtlasEvent {
+  id           String        @id @default(cuid())
+  slug         String        @unique
+  title        String
+  theme        String
+  eventDate    DateTime
+  totalSeats   Int           @default(12)
+  bookedSeats  Int           @default(0)
+  priceGhs     Int
+  description  String
+  reservations Reservation[]
+  createdAt    DateTime      @default(now())
+}
+
+model Reservation {
+  id              String          @id @default(cuid())
+  ticketRef       String          @unique
+  eventId         String
+  event           TasteAtlasEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  customerName    String
+  customerPhone   String
+  customerEmail   String?
+  seats           Int             @default(1)
+  dietaryNotes    String?
+  totalGhs        Int
+  status          String          @default("CONFIRMED")
+  createdAt       DateTime        @default(now())
+}
