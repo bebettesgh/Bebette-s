@@ -1,12 +1,6 @@
 import type { Metadata } from "next";
-import { Chewy, Inter, Rubik } from "next/font/google";
+import { Inter, Rubik } from "next/font/google";
 import "./globals.css";
-
-const chewy = Chewy({
-  subsets: ["latin"],
-  weight: ["400"],
-  variable: "--font-chewy",
-});
 
 const rubik = Rubik({
   subsets: ["latin"],
@@ -32,7 +26,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${chewy.variable} ${rubik.variable} ${inter.variable}`}>
+    <html lang="en" className={`${rubik.variable} ${inter.variable}`}>
       <body>{children}</body>
     </html>
   );
