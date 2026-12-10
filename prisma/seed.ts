@@ -1,5 +1,10 @@
 import { PrismaClient } from "@prisma/client";
 import { INITIAL_EVENTS, INITIAL_PRODUCTS } from "../src/lib/catalog";
+import {
+  getOffsetDateStr,
+  getTodayDateStr,
+  INITIAL_LUNCH_SEED_ITEMS,
+} from "../src/lib/dailyLunch";
 
 const prisma = new PrismaClient();
 
@@ -82,7 +87,83 @@ async function main() {
     });
   }
 
-  console.log("Seeded Bebette's catalog and Taste Atlas events.");
+  // Seed today's and yesterday's Daily Lunch Menu
+  const todayStr = getTodayDateStr();
+  const yesterdayStr = getOffsetDateStr(-1);
+
+  const yesterdayDay = await prisma.lunchMenuDay.upsert({
+    where: { date: yesterdayStr },
+    update: {},
+    create: {
+      date: yesterdayStr,
+      status: "PUBLISHED",
+      orderCutoff: "11:30",
+      items: {
+        create: INITIAL_LUNCH_SEED_ITEMS.slice(0, 4).map((item) => ({
+          name: item.name,
+          description: item.description,
+          category: item.category,
+          priceGhs: item.priceGhs,
+          imageUrl: item.imageUrl ?? null,
+          tags: item.tags,
+          allergens: item.allergens,
+          stock: item.stock,
+          isAvailable: item.isAvailable,
+          isSpecial: item.isSpecial,
+          sortOrder: item.sortOrder,
+        })),
+      },
+    },
+  });
+
+  const existingToday = await prisma.lunchMenuDay.findUnique({
+    where: { date: todayStr },
+    include: { items: true },
+  });
+
+  if (!existingToday) {
+    await prisma.lunchMenuDay.create({
+      data: {
+        date: todayStr,
+        status: "PUBLISHED",
+        orderCutoff: "23:30",
+        items: {
+          create: INITIAL_LUNCH_SEED_ITEMS.map((item) => ({
+            name: item.name,
+            description: item.description,
+            category: item.category,
+            priceGhs: item.priceGhs,
+            imageUrl: item.imageUrl ?? null,
+            tags: item.tags,
+            allergens: item.allergens,
+            stock: item.stock,
+            isAvailable: item.isAvailable,
+            isSpecial: item.isSpecial,
+            sortOrder: item.sortOrder,
+          })),
+        },
+      },
+    });
+  } else if (existingToday.items.length === 0) {
+    await prisma.lunchMenuItem.createMany({
+      data: INITIAL_LUNCH_SEED_ITEMS.map((item) => ({
+        menuDayId: existingToday.id,
+        name: item.name,
+        description: item.description,
+        category: item.category,
+        priceGhs: item.priceGhs,
+        imageUrl: item.imageUrl ?? null,
+        tags: item.tags,
+        allergens: item.allergens,
+        stock: item.stock,
+        isAvailable: item.isAvailable,
+        isSpecial: item.isSpecial,
+        sortOrder: item.sortOrder,
+      })),
+    });
+  }
+
+  console.log(`Seeded Bebette's catalog, Taste Atlas, and Daily Lunch Menu (${yesterdayDay.date} & ${todayStr}).`);
 }
 
 main()

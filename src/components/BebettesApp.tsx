@@ -1,10 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import DailyLunchCustomerView from "@/components/DailyLunchCustomerView";
 import type { CatalogProduct, TasteAtlasEventItem } from "@/lib/catalog";
+import type { DailyLunchDayData, DailyLunchItemData } from "@/lib/dailyLunch";
 
 interface CartItem {
   skuId: string;
+  itemType?: "CATALOG" | "DAILY_LUNCH";
+  lunchMenuItemId?: string;
   productName: string;
   skuName: string;
   unitPriceGhs: number;
@@ -38,12 +42,15 @@ const ORDER_STEPS = [
 export default function BebettesApp({
   products,
   initialEvents,
+  initialLunchDay,
 }: {
   products: CatalogProduct[];
   initialEvents: TasteAtlasEventItem[];
+  initialLunchDay: DailyLunchDayData | null;
 }) {
   const [search, setSearch] = useState("");
   const [activeCat, setActiveCat] = useState("all");
+  const [lunchDay, setLunchDay] = useState<DailyLunchDayData | null>(initialLunchDay);
   const [selectedSkus, setSelectedSkus] = useState<Record<string, string>>({});
   const [customExtras, setCustomExtras] = useState<string[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -76,7 +83,11 @@ export default function BebettesApp({
   const categories = useMemo(() => {
     const map = new Map<string, string>();
     products.forEach((p) => map.set(p.categorySlug, p.categoryName));
-    return [{ slug: "all", name: "All Menu" }, ...Array.from(map, ([slug, name]) => ({ slug, name }))];
+    return [
+      { slug: "all", name: "All Menu" },
+      { slug: "daily-lunch-menu", name: "Daily Lunch Menu" },
+      ...Array.from(map, ([slug, name]) => ({ slug, name })),
+    ];
   }, [products]);
 
   const filteredProducts = useMemo(() => {
@@ -120,11 +131,38 @@ export default function BebettesApp({
         ...prev,
         {
           skuId: sku.id,
+          itemType: "CATALOG",
           productName: product.name,
           skuName: sku.name,
           unitPriceGhs: unitPrice,
           quantity: 1,
           customNotes,
+        },
+      ];
+    });
+  }
+
+  function addLunchToCart(item: DailyLunchItemData) {
+    setCart((prev) => {
+      const existing = prev.find((i) => i.lunchMenuItemId === item.id);
+      if (existing) {
+        if (item.stock !== null && existing.quantity >= item.stock) {
+          return prev;
+        }
+        return prev.map((i) =>
+          i.lunchMenuItemId === item.id ? { ...i, quantity: i.quantity + 1 } : i
+        );
+      }
+      return [
+        ...prev,
+        {
+          skuId: `lunch-${item.id}`,
+          itemType: "DAILY_LUNCH",
+          lunchMenuItemId: item.id,
+          productName: item.name,
+          skuName: `Daily Lunch • ${item.category}`,
+          unitPriceGhs: item.priceGhs,
+          quantity: 1,
         },
       ];
     });
@@ -155,6 +193,16 @@ export default function BebettesApp({
     setTrackRef(data.order.reference);
     setCart([]);
     setOrderMessage(`Order ${data.order.reference} created! Complete payment within 30 minutes.`);
+
+    try {
+      const lunchRes = await fetch("/api/daily-lunch");
+      if (lunchRes.ok) {
+        const lunchData = await lunchRes.json();
+        setLunchDay(lunchData.day ?? null);
+      }
+    } catch {
+      // ignore background refresh error
+    }
   }
 
   async function submitPaymentProof(e: React.FormEvent) {
@@ -227,11 +275,27 @@ export default function BebettesApp({
 
       <header className="hd">
         <div className="wrap">
-          <a href="#top" className="logo">
-            Bebette&apos;s<b>.</b>
+          <a
+            href="#top"
+            className="logo"
+            aria-label="Bebette's — the essence of taste"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              background: "#fff",
+              padding: "4px 10px",
+              borderRadius: 12,
+            }}
+          >
+            <img
+              src="/logo.png"
+              alt="Bebette's — the essence of taste"
+              style={{ height: 48, width: "auto", display: "block" }}
+            />
           </a>
           <nav className="nav">
             <a href="#menu">Menu</a>
+            <a href="#menu" onClick={() => setActiveCat("daily-lunch-menu")}>Daily Lunch Menu</a>
             <a href="#checkout">Checkout</a>
             <a href="#track">Track Order</a>
             <a href="#taste-atlas">Taste Atlas</a>
@@ -283,7 +347,7 @@ export default function BebettesApp({
           </div>
 
           <div className="wrap qa">
-            <a href="#menu">Order Food</a>
+            <a href="#menu" onClick={() => setActiveCat("daily-lunch-menu")}>Daily Lunch Menu</a>
             <a href="#checkout">Pay &amp; Upload Proof</a>
             <a href="#track">Track My Order</a>
             <a href="#taste-atlas">Taste Atlas</a>
@@ -314,91 +378,122 @@ export default function BebettesApp({
               </div>
             </div>
 
-            <div className="grid">
-              {filteredProducts.map((product) => {
-                const chosenSkuId =
-                  selectedSkus[product.id] ||
-                  (product.skus.length === 1 ? product.skus[0].id : "");
-                const chosenSku = product.skus.find((s) => s.id === chosenSkuId);
-                const extrasTotal = product.isCustomBuilder
-                  ? CUSTOM_EXTRAS.filter((e) => customExtras.includes(e.id)).reduce(
-                      (s, e) => s + e.price,
-                      0
-                    )
-                  : 0;
-
-                return (
-                  <article key={product.id} className="card">
-                    <div className="cb">
-                      <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                        <span className="bd">{product.categoryName}</span>
-                        {product.leadTimeHours > 0 && (
-                          <span className="bd hot">{product.leadTimeHours}h pre-order</span>
-                        )}
-                      </div>
-                      <h3>{product.name}</h3>
-                      <p className="cd">{product.description}</p>
-
-                      {product.skus.length > 1 && (
-                        <div className="chips" style={{ marginTop: 6 }}>
-                          {product.skus.map((sku) => (
-                            <button
-                              key={sku.id}
-                              type="button"
-                              className="chip"
-                              aria-pressed={chosenSkuId === sku.id}
-                              onClick={() =>
-                                setSelectedSkus((prev) => ({ ...prev, [product.id]: sku.id }))
-                              }
-                            >
-                              {sku.name}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-
-                      {product.isCustomBuilder && (
-                        <div style={{ marginTop: 8, display: "grid", gap: 4 }}>
-                          <span className="note">Add-ons:</span>
-                          {CUSTOM_EXTRAS.map((extra) => (
-                            <label key={extra.id} style={{ fontSize: 13, display: "flex", gap: 6 }}>
-                              <input
-                                type="checkbox"
-                                checked={customExtras.includes(extra.id)}
-                                onChange={(e) =>
-                                  setCustomExtras((prev) =>
-                                    e.target.checked
-                                      ? [...prev, extra.id]
-                                      : prev.filter((id) => id !== extra.id)
-                                  )
-                                }
-                              />
-                              {extra.label} (+GHS {extra.price})
-                            </label>
-                          ))}
-                        </div>
-                      )}
-
-                      <div className="cp" style={{ marginTop: 10, justifyContent: "space-between" }}>
-                        <span>
-                          {chosenSku
-                            ? `GHS ${chosenSku.priceGhs + extrasTotal}`
-                            : "Select option to see price"}
-                        </span>
-                        <button
-                          type="button"
-                          className="btn"
-                          disabled={!chosenSku || !product.isAvailable}
-                          onClick={() => addToCart(product)}
-                        >
-                          Add
-                        </button>
-                      </div>
+            {activeCat === "daily-lunch-menu" ? (
+              <DailyLunchCustomerView
+                day={lunchDay}
+                globalSearch={search}
+                onAddLunchItem={addLunchToCart}
+              />
+            ) : (
+              <>
+                {activeCat === "all" && (
+                  <div className="boxp hl" style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+                    <div>
+                      <span className="bd hot">Today&apos;s Category</span>
+                      <h3 style={{ marginTop: 4 }}>Daily Lunch Menu</h3>
+                      <p className="note" style={{ margin: "2px 0 0" }}>
+                        {lunchDay && lunchDay.status === "PUBLISHED" && lunchDay.items.length > 0
+                          ? `${lunchDay.items.length} dishes available today (cutoff ${lunchDay.orderCutoff}).`
+                          : "No lunch menu published today."}
+                      </p>
                     </div>
-                  </article>
-                );
-              })}
-            </div>
+                    <button
+                      type="button"
+                      className="btn alt"
+                      onClick={() => setActiveCat("daily-lunch-menu")}
+                    >
+                      Open Daily Lunch Menu
+                    </button>
+                  </div>
+                )}
+
+                <div className="grid">
+                  {filteredProducts.map((product) => {
+                    const chosenSkuId =
+                      selectedSkus[product.id] ||
+                      (product.skus.length === 1 ? product.skus[0].id : "");
+                    const chosenSku = product.skus.find((s) => s.id === chosenSkuId);
+                    const extrasTotal = product.isCustomBuilder
+                      ? CUSTOM_EXTRAS.filter((e) => customExtras.includes(e.id)).reduce(
+                          (s, e) => s + e.price,
+                          0
+                        )
+                      : 0;
+
+                    return (
+                      <article key={product.id} className="card">
+                        <div className="cb">
+                          <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                            <span className="bd">{product.categoryName}</span>
+                            {product.leadTimeHours > 0 && (
+                              <span className="bd hot">{product.leadTimeHours}h pre-order</span>
+                            )}
+                          </div>
+                          <h3>{product.name}</h3>
+                          <p className="cd">{product.description}</p>
+
+                          {product.skus.length > 1 && (
+                            <div className="chips" style={{ marginTop: 6 }}>
+                              {product.skus.map((sku) => (
+                                <button
+                                  key={sku.id}
+                                  type="button"
+                                  className="chip"
+                                  aria-pressed={chosenSkuId === sku.id}
+                                  onClick={() =>
+                                    setSelectedSkus((prev) => ({ ...prev, [product.id]: sku.id }))
+                                  }
+                                >
+                                  {sku.name}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                          {product.isCustomBuilder && (
+                            <div style={{ marginTop: 8, display: "grid", gap: 4 }}>
+                              <span className="note">Add-ons:</span>
+                              {CUSTOM_EXTRAS.map((extra) => (
+                                <label key={extra.id} style={{ fontSize: 13, display: "flex", gap: 6 }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={customExtras.includes(extra.id)}
+                                    onChange={(e) =>
+                                      setCustomExtras((prev) =>
+                                        e.target.checked
+                                          ? [...prev, extra.id]
+                                          : prev.filter((id) => id !== extra.id)
+                                      )
+                                    }
+                                  />
+                                  {extra.label} (+GHS {extra.price})
+                                </label>
+                              ))}
+                            </div>
+                          )}
+
+                          <div className="cp" style={{ marginTop: 10, justifyContent: "space-between" }}>
+                            <span>
+                              {chosenSku
+                                ? `GHS ${chosenSku.priceGhs + extrasTotal}`
+                                : "Select option to see price"}
+                            </span>
+                            <button
+                              type="button"
+                              className="btn"
+                              disabled={!chosenSku || !product.isAvailable}
+                              onClick={() => addToCart(product)}
+                            >
+                              Add
+                            </button>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </>
+            )}
           </div>
         </section>
 

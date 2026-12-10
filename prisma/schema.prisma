@@ -55,6 +55,8 @@ model Order {
   paymentDeadline DateTime
   paymentProofUrl String?
   paymentMethod   String?
+  orderType       String          @default("STANDARD") // "STANDARD" | "DAILY_LUNCH" | "MIXED"
+  lunchMenuDate   String?
   items           OrderItem[]
   trackingEvents  TrackingEvent[]
   createdAt       DateTime        @default(now())
@@ -62,11 +64,14 @@ model Order {
 }
 
 model OrderItem {
-  id              String     @id @default(cuid())
+  id              String         @id @default(cuid())
   orderId         String
-  order           Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  skuId           String
-  sku             ProductSku @relation(fields: [skuId], references: [id])
+  order           Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  skuId           String?
+  sku             ProductSku?    @relation(fields: [skuId], references: [id])
+  itemType        String         @default("CATALOG") // "CATALOG" | "DAILY_LUNCH"
+  lunchMenuItemId String?
+  lunchMenuItem   LunchMenuItem? @relation(fields: [lunchMenuItemId], references: [id], onDelete: SetNull)
   productName     String
   skuName         String
   unitPriceGhs    Int
@@ -110,4 +115,38 @@ model Reservation {
   totalGhs        Int
   status          String          @default("CONFIRMED")
   createdAt       DateTime        @default(now())
+}
+
+model LunchMenuDay {
+  id          String          @id @default(cuid())
+  date        String          @unique
+  status      String          @default("DRAFT") // "DRAFT" | "PUBLISHED"
+  orderCutoff String          @default("11:30") @map("order_cutoff")
+  items       LunchMenuItem[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@map("lunch_menu_day")
+}
+
+model LunchMenuItem {
+  id          String       @id @default(cuid())
+  menuDayId   String       @map("menu_day_id")
+  menuDay     LunchMenuDay @relation(fields: [menuDayId], references: [id], onDelete: Cascade)
+  name        String
+  description String
+  category    String       // "Starters" | "Mains" | "Sides" | "Drinks" | "Desserts"
+  priceGhs    Int          @map("price")
+  imageUrl    String?      @map("image_url")
+  tags        String[]     @default([])
+  allergens   String[]     @default([])
+  stock       Int?
+  isAvailable Boolean      @default(true) @map("is_available")
+  isSpecial   Boolean      @default(false) @map("is_special")
+  sortOrder   Int          @default(0) @map("sort_order")
+  orderItems  OrderItem[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@map("lunch_menu_item")
 }

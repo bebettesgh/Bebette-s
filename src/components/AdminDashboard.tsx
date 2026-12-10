@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import DailyLunchAdminPanel from "@/components/DailyLunchAdminPanel";
 
 interface AdminOrder {
   id: string;
@@ -33,7 +34,7 @@ const STATUS_OPTIONS = [
 ];
 
 export default function AdminDashboard() {
-  const [tab, setTab] = useState<"orders" | "menu">("orders");
+  const [tab, setTab] = useState<"orders" | "menu" | "daily-lunch">("orders");
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [loading, setLoading] = useState(true);
@@ -89,7 +90,21 @@ export default function AdminDashboard() {
         <div className="sh">
           <div>
             <a href="/" className="note">← Back to Customer Site</a>
-            <h1 style={{ marginTop: 6 }}>Bebette&apos;s Back Office</h1>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 6, flexWrap: "wrap" }}>
+              <img
+                src="/logo.png"
+                alt="Bebette's — the essence of taste"
+                style={{
+                  height: 52,
+                  width: "auto",
+                  background: "#fff",
+                  padding: "4px 8px",
+                  borderRadius: 10,
+                  display: "block",
+                }}
+              />
+              <h1>Bebette&apos;s Back Office</h1>
+            </div>
           </div>
           <div className="chips">
             <button
@@ -107,6 +122,14 @@ export default function AdminDashboard() {
               onClick={() => setTab("menu")}
             >
               Menu &amp; Availability ({products.length})
+            </button>
+            <button
+              type="button"
+              className="chip"
+              aria-pressed={tab === "daily-lunch"}
+              onClick={() => setTab("daily-lunch")}
+            >
+              Daily Lunch Menu
             </button>
           </div>
         </div>
@@ -179,6 +202,8 @@ export default function AdminDashboard() {
             ))}
           </div>
         )}
+
+        {tab === "daily-lunch" && <DailyLunchAdminPanel />}
       </div>
     </div>
   );

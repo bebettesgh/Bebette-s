@@ -18,6 +18,10 @@ export const metadata: Metadata = {
   title: "Bebette's — Accra Kitchen & Taste Atlas",
   description:
     "Order prepared meals, build-your-own breakfast, bulk pre-orders, track your order, and book Taste Atlas culinary experiences.",
+  icons: {
+    icon: "/logo.png",
+    apple: "/logo.png",
+  },
 };
 
 export default function RootLayout({
