@@ -141,7 +141,13 @@ export async function POST(req: Request) {
 
       return NextResponse.json({ order }, { status: 201 });
     } catch {
-      // Fallback when PostgreSQL is not yet connected
+      if (process.env.NODE_ENV === "production") {
+        return NextResponse.json(
+          { error: "Unable to process order right now. Database service unavailable." },
+          { status: 503 }
+        );
+      }
+      // Fallback in local development when PostgreSQL is not yet connected
       return NextResponse.json(
         {
           order: {

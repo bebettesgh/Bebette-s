@@ -59,6 +59,12 @@ export async function PATCH(
 
     return NextResponse.json({ order });
   } catch {
+    if (process.env.NODE_ENV === "production") {
+      return NextResponse.json(
+        { error: "Unable to record payment proof right now. Database service unavailable." },
+        { status: 503 }
+      );
+    }
     return NextResponse.json({
       order: {
         reference: reference.toUpperCase(),

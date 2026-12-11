@@ -61,6 +61,12 @@ export async function POST(req: Request) {
 
       return NextResponse.json({ reservation }, { status: 201 });
     } catch {
+      if (process.env.NODE_ENV === "production") {
+        return NextResponse.json(
+          { error: "Unable to complete reservation right now. Database service unavailable." },
+          { status: 503 }
+        );
+      }
       const fallbackEvent = INITIAL_EVENTS.find((e) => e.id === eventId) ?? INITIAL_EVENTS[0];
       return NextResponse.json(
         {

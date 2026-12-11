@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServerAdminRole } from "@/lib/adminAuth";
+import { getServerAdminRole, requireAdminRole } from "@/lib/adminAuth";
 import {
   DAILY_LUNCH_CATEGORIES,
   getTodayDateStr,
@@ -345,10 +345,8 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const role = await getServerAdminRole(req);
-  if (!role) {
-    return NextResponse.json({ error: "Admin or staff sign-in required." }, { status: 401 });
-  }
+  const auth = await requireAdminRole(req, ["admin"]);
+  if ("response" in auth) return auth.response;
 
   const { searchParams } = new URL(req.url);
   const itemId = searchParams.get("itemId") || "";
