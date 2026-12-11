@@ -64,7 +64,7 @@ export default function TasteAtlasPageClient({
             Intimate 8–12 seat multi-course culinary pop-up dinners exploring Ghana and global food routes.
           </p>
 
-          <div className="evg">
+          <div id="experience-categories" className="evg">
             {events.map((ev) => {
               const seatsLeft = Math.max(0, ev.totalSeats - ev.bookedSeats);
               return (
@@ -99,7 +99,7 @@ export default function TasteAtlasPageClient({
             })}
           </div>
 
-          <form onSubmit={bookTasteAtlas} className="bkbox" style={{ marginTop: 28 }}>
+          <form id="upcoming-events" onSubmit={bookTasteAtlas} className="bkbox" style={{ marginTop: 28 }}>
             <h2>Reserve Your Taste Atlas Seat</h2>
             <div className="f">
               <label htmlFor="ta-exp">Experience</label>

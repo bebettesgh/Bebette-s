@@ -68,6 +68,7 @@ export interface MarketplaceProduct {
 
 export interface MarketplaceCategoryMeta {
   slug: MarketplaceCategorySlug;
+  anchorId: string;
   name: string;
   href: string;
   tagline: string;
@@ -82,6 +83,7 @@ export interface MarketplaceCategoryMeta {
 export const MARKETPLACE_CATEGORIES: MarketplaceCategoryMeta[] = [
   {
     slug: "breakfast",
+    anchorId: "breakfast",
     name: "Breakfast",
     href: "/categories/breakfast",
     tagline: "Set breakfast menus, crepes, and our build-your-own breakfast box.",
@@ -91,6 +93,7 @@ export const MARKETPLACE_CATEGORIES: MarketplaceCategoryMeta[] = [
   },
   {
     slug: "salads-and-sandwiches",
+    anchorId: "salads-sandwiches",
     name: "Salads & Sandwiches",
     href: "/categories/salads-and-sandwiches",
     tagline: "Crisp bowls, stacked club sandwiches, plus custom salad & sandwich builders.",
@@ -100,6 +103,7 @@ export const MARKETPLACE_CATEGORIES: MarketplaceCategoryMeta[] = [
   },
   {
     slug: "bulk-meals",
+    anchorId: "bulk-meals",
     name: "Bulk Meals",
     href: "/categories/bulk-meals",
     tagline: "Soups, sauces, stews, jollof rice and grilled proteins in 3L, 5L, 5,000g & 10,000g.",
@@ -109,6 +113,7 @@ export const MARKETPLACE_CATEGORIES: MarketplaceCategoryMeta[] = [
   },
   {
     slug: "bakery-and-desserts",
+    anchorId: "bakery-desserts",
     name: "Bakery & Desserts",
     href: "/categories/bakery-and-desserts",
     tagline: "Morning-baked breads, croissants, doughnuts, muffins, cupcakes and celebration cakes.",
@@ -118,6 +123,7 @@ export const MARKETPLACE_CATEGORIES: MarketplaceCategoryMeta[] = [
   },
   {
     slug: "snacks-and-bites",
+    anchorId: "snacks-bites",
     name: "Snacks & Bites",
     href: "/categories/snacks-and-bites",
     tagline: "Individual small chops, finger foods, and party platters.",
@@ -127,6 +133,7 @@ export const MARKETPLACE_CATEGORIES: MarketplaceCategoryMeta[] = [
   },
   {
     slug: "todays-lunch-menu",
+    anchorId: "todays-lunch-menu",
     name: "Today’s Lunch Menu",
     href: "/categories/todays-lunch-menu",
     tagline: "Today’s curated weekday kitchen service with live stock and order cutoff.",
@@ -136,6 +143,7 @@ export const MARKETPLACE_CATEGORIES: MarketplaceCategoryMeta[] = [
   },
   {
     slug: "drinks",
+    anchorId: "drinks",
     name: "Drinks",
     href: "/categories/drinks",
     tagline: "House sobolo, cold-pressed juices, asaana and chilled packs.",
@@ -145,6 +153,7 @@ export const MARKETPLACE_CATEGORIES: MarketplaceCategoryMeta[] = [
   },
   {
     slug: "promos-and-specials",
+    anchorId: "promos-specials",
     name: "Promos & Specials",
     href: "/categories/promos-and-specials",
     tagline: "Featured bundles, limited-stock flash offers and seasonal discounts.",
@@ -154,6 +163,7 @@ export const MARKETPLACE_CATEGORIES: MarketplaceCategoryMeta[] = [
   },
   {
     slug: "our-store",
+    anchorId: "our-store",
     name: "Our Store",
     href: "/categories/our-store",
     tagline: "Bebette’s signature shito, pepper sauces, marinades and spice blends.",
@@ -163,6 +173,7 @@ export const MARKETPLACE_CATEGORIES: MarketplaceCategoryMeta[] = [
   },
   {
     slug: "taste-atlas-powered-by-bebettes",
+    anchorId: "taste-atlas",
     name: "Taste Atlas powered by Bebette’s",
     href: "/taste-atlas",
     tagline: "Intimate 8–12 seat multi-course culinary pop-up dinners.",
@@ -172,6 +183,7 @@ export const MARKETPLACE_CATEGORIES: MarketplaceCategoryMeta[] = [
   },
   {
     slug: "catering",
+    anchorId: "catering",
     name: "Catering",
     href: "/catering",
     tagline: "Bespoke menus for weddings, corporate luncheons, and private celebrations.",

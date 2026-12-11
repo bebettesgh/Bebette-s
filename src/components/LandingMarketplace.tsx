@@ -202,8 +202,8 @@ export default function LandingMarketplace({
               return (
                 <section
                   key={cat.slug}
-                  id={cat.slug}
-                  className="band"
+                  id={cat.anchorId}
+                  className="band category-section"
                   style={{
                     background: "var(--color-muted-beige)",
                     borderTop: "1px solid var(--color-muted-beige)",
@@ -305,7 +305,7 @@ export default function LandingMarketplace({
 
             if (cat.slug === "taste-atlas-powered-by-bebettes") {
               return (
-                <section key={cat.slug} id={cat.slug} className="band atl">
+                <section key={cat.slug} id={cat.anchorId} className="band atl category-section">
                   <div className="wrap">
                     <div className="sh">
                       <div>
@@ -366,8 +366,8 @@ export default function LandingMarketplace({
               return (
                 <section
                   key={cat.slug}
-                  id={cat.slug}
-                  className="band dark-band"
+                  id={cat.anchorId}
+                  className="band dark-band category-section"
                   style={{ background: "var(--color-rich-chocolate)" }}
                 >
                   <div className="wrap">
@@ -422,8 +422,8 @@ export default function LandingMarketplace({
               return (
                 <section
                   key={cat.slug}
-                  id={cat.slug}
-                  className="band dark-band"
+                  id={cat.anchorId}
+                  className="band dark-band category-section"
                   style={{ background: "var(--color-rich-chocolate)" }}
                 >
                   <div className="wrap">
@@ -449,8 +449,8 @@ export default function LandingMarketplace({
             return (
               <section
                 key={cat.slug}
-                id={cat.slug}
-                className="band"
+                id={cat.anchorId}
+                className="band category-section"
                 style={{
                   background: "var(--color-warm-cream)",
                   borderBottom: "1px solid var(--color-muted-beige)",

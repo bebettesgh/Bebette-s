@@ -53,6 +53,7 @@ export default function SiteFooter() {
               <li><Link href="/#faq">Frequently Asked Questions</Link></li>
               <li><Link href="/terms">Terms &amp; Conditions</Link></li>
               <li><Link href="/privacy">Privacy Policy</Link></li>
+              <li><Link href="/admin">Admin Back Office</Link></li>
             </ul>
           </div>
 

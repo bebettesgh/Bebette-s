@@ -6,11 +6,53 @@ import { useCart } from "@/components/CartProvider";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
 
+interface OrderSnapshotItem {
+  productName: string;
+  skuName: string;
+  quantity: number;
+  unitPriceGhs: number;
+  customNotes?: string;
+}
+
 interface OrderRecord {
   reference: string;
   status: string;
   totalGhs: number;
   paymentDeadline?: string;
+  customerName?: string;
+  customerPhone?: string;
+  fulfillmentType?: string;
+  deliveryAddress?: string | null;
+  notes?: string | null;
+  paymentMethod?: string | null;
+  paymentProofUrl?: string | null;
+  items?: OrderSnapshotItem[];
+}
+
+function buildWhatsAppOrderHref(order: OrderRecord) {
+  const itemLines = (order.items || [])
+    .map(
+      (i) =>
+        `- ${i.quantity}x ${i.productName} (${i.skuName})${i.customNotes ? ` [${i.customNotes}]` : ""} - GHS ${i.unitPriceGhs * i.quantity}`
+    )
+    .join("\n");
+
+  const lines = [
+    `Hello Bebette's! I just placed an order:`,
+    `Order Ref: ${order.reference}`,
+    order.customerName ? `Name: ${order.customerName} (${order.customerPhone || ""})` : "",
+    order.fulfillmentType
+      ? `Fulfillment: ${order.fulfillmentType}${order.deliveryAddress ? ` — ${order.deliveryAddress}` : ""}`
+      : "",
+    itemLines ? `Items:\n${itemLines}` : "",
+    `Total: GHS ${order.totalGhs}`,
+    order.paymentMethod
+      ? `Payment: ${order.paymentMethod}${order.paymentProofUrl ? ` (${order.paymentProofUrl})` : ""}`
+      : `Status: ${order.status}`,
+    order.notes ? `Notes: ${order.notes}` : "",
+  ].filter(Boolean);
+
+  return `https://wa.me/233553446635?text=${encodeURIComponent(lines.join("\n"))}`;
 }
 
 export default function CheckoutPage() {
@@ -53,9 +95,17 @@ export default function CheckoutPage() {
       return;
     }
 
-    setActiveOrder(data.order);
+    setActiveOrder({
+      ...data.order,
+      customerName: data.order.customerName ?? customerName,
+      customerPhone: data.order.customerPhone ?? customerPhone,
+      fulfillmentType: data.order.fulfillmentType ?? fulfillmentType,
+      deliveryAddress: data.order.deliveryAddress ?? deliveryAddress,
+      notes: data.order.notes ?? notes,
+      items: data.order.items ?? items,
+    });
     clearCart();
-    setMessage(`Order ${data.order.reference} placed! Complete payment within 30 minutes.`);
+    setMessage(`Order ${data.order.reference} placed! Complete payment within 30 minutes or send directly to WhatsApp.`);
   }
 
   async function submitProof(e: React.FormEvent) {
@@ -71,8 +121,17 @@ export default function CheckoutPage() {
     });
     const data = await res.json();
     if (res.ok && data.order) {
-      setActiveOrder(data.order);
-      setMessage("Payment proof submitted! Our kitchen team will verify shortly.");
+      setActiveOrder((prev) => ({
+        ...(prev || {}),
+        ...data.order,
+        items: data.order.items ?? prev?.items,
+        customerName: data.order.customerName ?? prev?.customerName,
+        customerPhone: data.order.customerPhone ?? prev?.customerPhone,
+        fulfillmentType: data.order.fulfillmentType ?? prev?.fulfillmentType,
+        deliveryAddress: data.order.deliveryAddress ?? prev?.deliveryAddress,
+        notes: data.order.notes ?? prev?.notes,
+      }));
+      setMessage("Payment proof submitted! You can also send your order summary directly to WhatsApp.");
     }
   }
 
@@ -227,6 +286,14 @@ export default function CheckoutPage() {
                 <button type="submit" className="btn">
                   Submit Payment Proof
                 </button>
+                <a
+                  href={buildWhatsAppOrderHref(activeOrder)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn champagne"
+                >
+                  Send Order to Bebette’s WhatsApp
+                </a>
                 <Link href={`/track?ref=${encodeURIComponent(activeOrder.reference)}`} className="btn alt">
                   Track Order {activeOrder.reference} →
                 </Link>

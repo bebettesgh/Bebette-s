@@ -37,7 +37,7 @@ export default function CateringPage() {
             From corporate boardroom lunches to full-service weddings and drop-off party platters across Accra.
           </p>
 
-          <div className="grid" style={{ marginTop: 18 }}>
+          <div id="packages" className="grid" style={{ marginTop: 18 }}>
             {CATERING_PACKAGES.map((pkg) => (
               <article key={pkg.id} className="card">
                 <DishArt kind="catering" hue={30} imageUrl={pkg.imageUrl} alt={pkg.title} />
@@ -51,7 +51,7 @@ export default function CateringPage() {
             ))}
           </div>
 
-          <form onSubmit={submitQuote} className="boxp hl" style={{ marginTop: 28 }}>
+          <form id="quote" onSubmit={submitQuote} className="boxp hl" style={{ marginTop: 28 }}>
             <h2>Request a Catering Quote</h2>
             <p className="note">Tell us about your event and our team will prepare a tailored quotation.</p>
 
