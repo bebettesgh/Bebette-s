@@ -39,7 +39,7 @@ export default function Phase3Extras() {
   }
 
   return (
-    <section id="loyalty-faq" className="band" style={{ background: "var(--card)" }}>
+    <section id="loyalty-faq" className="band" style={{ background: "var(--color-muted-beige)" }}>
       <div className="wrap">
         <div className="two" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 24 }}>
           <div className="boxp" style={{ margin: 0 }}>
@@ -64,7 +64,7 @@ export default function Phase3Extras() {
             )}
             <div style={{ marginTop: 16 }}>
               <a
-                href="https://wa.me/233240000000?text=Hello%20Bebette's!%20I%20would%20like%20to%20make%20an%20enquiry."
+                href="https://wa.me/233553446635?text=Hello%20Bebette's!%20I%20would%20like%20to%20make%20an%20enquiry."
                 target="_blank"
                 rel="noreferrer"
                 className="btn alt"

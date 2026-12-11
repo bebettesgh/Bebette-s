@@ -95,11 +95,11 @@ export default function AdminDashboard() {
                 src="/logo.png"
                 alt="Bebette's — the essence of taste"
                 style={{
-                  height: 52,
+                  height: 68,
                   width: "auto",
                   background: "#fff",
-                  padding: "4px 8px",
-                  borderRadius: 10,
+                  padding: "6px 12px",
+                  borderRadius: 12,
                   display: "block",
                 }}
               />

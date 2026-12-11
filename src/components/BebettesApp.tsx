@@ -270,7 +270,7 @@ export default function BebettesApp({
     <>
       <div className="top">
         <span>Accra Kitchen • Delivery &amp; Collection • 30-min payment window</span>
-        <span>WhatsApp Concierge: +233 24 000 0000</span>
+        <span>WhatsApp Concierge: +233553446635</span>
       </div>
 
       <header className="hd">
@@ -335,9 +335,9 @@ export default function BebettesApp({
                 </a>
               </div>
             </div>
-            <div className="boxp" style={{ background: "#2a1712", color: "#fff", borderColor: "#f4b41a" }}>
+            <div className="boxp hl" style={{ margin: 0 }}>
               <h3>Today&apos;s Kitchen Highlights</h3>
-              <p className="note" style={{ color: "#e6cfc6" }}>
+              <p className="note">
                 • Waakye Special &amp; Build-Your-Own Breakfast
                 <br />• Smoky Accra Party Jollof (Chicken or Whole Tilapia)
                 <br />• 72-Hour Bulk Party Trays
@@ -733,6 +733,15 @@ export default function BebettesApp({
           </div>
         </section>
       </main>
+
+      {cartCount > 0 && (
+        <div className="cartbar" role="region" aria-label="Cart summary">
+          <a href="#checkout">
+            <span>View Cart ({cartCount} {cartCount === 1 ? "item" : "items"})</span>
+            <span>GHS {cartTotal} →</span>
+          </a>
+        </div>
+      )}
     </>
   );
 }

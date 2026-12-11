@@ -1,23 +1,18 @@
-import BebettesApp from "@/components/BebettesApp";
+import LandingMarketplace from "@/components/LandingMarketplace";
 import Phase3Extras from "@/components/Phase3Extras";
-import { INITIAL_EVENTS, INITIAL_PRODUCTS, type CatalogProduct, type TasteAtlasEventItem } from "@/lib/catalog";
+import { INITIAL_EVENTS, type TasteAtlasEventItem } from "@/lib/catalog";
 import { type DailyLunchDayData, getTodayDateStr } from "@/lib/dailyLunch";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
 async function loadData(): Promise<{
-  products: CatalogProduct[];
   events: TasteAtlasEventItem[];
   lunchDay: DailyLunchDayData | null;
 }> {
   try {
     const todayStr = getTodayDateStr();
-    const [dbProducts, dbEvents, dbLunchDay] = await Promise.all([
-      prisma.product.findMany({
-        include: { category: true, skus: true },
-        orderBy: { createdAt: "asc" },
-      }),
+    const [dbEvents, dbLunchDay] = await Promise.all([
       prisma.tasteAtlasEvent.findMany({
         orderBy: { eventDate: "asc" },
       }),
@@ -28,27 +23,6 @@ async function loadData(): Promise<{
         },
       }),
     ]);
-
-    const products: CatalogProduct[] =
-      dbProducts.length > 0
-        ? dbProducts.map((p) => ({
-            id: p.id,
-            slug: p.slug,
-            name: p.name,
-            description: p.description,
-            categorySlug: p.category.slug,
-            categoryName: p.category.name,
-            isAvailable: p.isAvailable,
-            isCustomBuilder: p.isCustomBuilder,
-            leadTimeHours: p.leadTimeHours,
-            skus: p.skus.map((s) => ({
-              id: s.id,
-              name: s.name,
-              priceGhs: s.priceGhs,
-              isAvailable: s.isAvailable,
-            })),
-          }))
-        : INITIAL_PRODUCTS;
 
     const events: TasteAtlasEventItem[] =
       dbEvents.length > 0
@@ -90,18 +64,17 @@ async function loadData(): Promise<{
           }
         : null;
 
-    return { products, events, lunchDay };
+    return { events, lunchDay };
   } catch {
-    return { products: INITIAL_PRODUCTS, events: INITIAL_EVENTS, lunchDay: null };
+    return { events: INITIAL_EVENTS, lunchDay: null };
   }
 }
 
 export default async function HomePage() {
-  const { products, events, lunchDay } = await loadData();
+  const { events, lunchDay } = await loadData();
   return (
-    <>
-      <BebettesApp products={products} initialEvents={events} initialLunchDay={lunchDay} />
+    <LandingMarketplace initialEvents={events} initialLunchDay={lunchDay}>
       <Phase3Extras />
-    </>
+    </LandingMarketplace>
   );
 }

@@ -77,6 +77,24 @@ export function isPastOrderCutoff(dateStr: string, cutoffHHMM: string): boolean 
 
 export type LunchItemStatus = "available" | "low-stock" | "sold-out";
 
+export function getDailyLunchFallbackImage(item: {
+  name: string;
+  category: string;
+  imageUrl?: string | null;
+}): string {
+  if (item.imageUrl) return item.imageUrl;
+  const n = item.name.toLowerCase();
+  if (n.includes("kelewele") || n.includes("plantain")) return "/images/stock/kelewele.jpg";
+  if (n.includes("yam")) return "/images/stock/samosas.jpg";
+  if (n.includes("tilapia") || n.includes("banku")) return "/images/stock/tilapia-banku.jpg";
+  if (n.includes("waakye")) return "/images/stock/waakye.jpg";
+  if (n.includes("kontomire") || n.includes("chickpea")) return "/images/stock/palava-sauce.jpg";
+  if (n.includes("slaw") || n.includes("avocado") || n.includes("salad")) return "/images/stock/avocado-salad.jpg";
+  if (n.includes("sobolo") || item.category === "Drinks") return "/images/stock/sobolo.jpg";
+  if (n.includes("pudding") || item.category === "Desserts") return "/images/stock/muffins.jpg";
+  return "/images/stock/bulk-jollof.jpg";
+}
+
 export function getLunchItemStatus(item: {
   isAvailable: boolean;
   stock: number | null;

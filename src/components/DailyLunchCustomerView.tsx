@@ -6,6 +6,7 @@ import {
   DIETARY_TAGS,
   type DailyLunchDayData,
   type DailyLunchItemData,
+  getDailyLunchFallbackImage,
   getLunchItemStatus,
   getTodayDateStr,
   isPastOrderCutoff,
@@ -93,13 +94,12 @@ export default function DailyLunchCustomerView({
         className={`card ${highlight ? "hl" : ""}`}
         style={highlight ? { borderColor: "var(--gold)", borderWidth: 2 } : undefined}
       >
-        {item.imageUrl && (
-          <img
-            src={item.imageUrl}
-            alt={item.name}
-            style={{ width: "100%", aspectRatio: "4/3", objectFit: "cover", display: "block" }}
-          />
-        )}
+        <img
+          src={getDailyLunchFallbackImage(item)}
+          alt={item.name}
+          loading="lazy"
+          style={{ width: "100%", aspectRatio: "4/3", objectFit: "cover", display: "block" }}
+        />
         <div className="cb">
           <div style={{ display: "flex", justifyContent: "space-between", gap: 6, flexWrap: "wrap" }}>
             <span className="bd">{item.category}</span>
