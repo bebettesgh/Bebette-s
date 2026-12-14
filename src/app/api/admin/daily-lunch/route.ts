@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerAdminRole, requireAdminRole } from "@/lib/adminAuth";
+import { writeAuditLog } from "@/lib/audit";
 import {
   DAILY_LUNCH_CATEGORIES,
   getTodayDateStr,
@@ -92,10 +93,8 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const role = await getServerAdminRole(req);
-  if (!role) {
-    return NextResponse.json({ error: "Admin or staff sign-in required." }, { status: 401 });
-  }
+  const auth = await requireAdminRole(req, ["admin", "supervisor"]);
+  if ("response" in auth) return auth.response;
 
   try {
     const body = await req.json();
@@ -103,6 +102,13 @@ export async function POST(req: Request) {
     const dateStr = typeof body.date === "string" && isValidDateStr(body.date)
       ? body.date
       : getTodayDateStr();
+
+    if (action !== "upsert_day" && auth.role !== "admin") {
+      return NextResponse.json(
+        { error: "Only administrators can create, copy, or duplicate lunch dishes." },
+        { status: 403 }
+      );
+    }
 
     if (action === "upsert_day") {
       const status = body.status === "PUBLISHED" ? "PUBLISHED" : "DRAFT";
@@ -281,10 +287,8 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  const role = await getServerAdminRole(req);
-  if (!role) {
-    return NextResponse.json({ error: "Admin or staff sign-in required." }, { status: 401 });
-  }
+  const auth = await requireAdminRole(req, ["admin", "supervisor"]);
+  if ("response" in auth) return auth.response;
 
   try {
     const body = await req.json();
@@ -293,9 +297,34 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: "itemId is required." }, { status: 400 });
     }
 
+    if (auth.role === "supervisor" && ("stock" in body || "isSpecial" in body || "item" in body)) {
+      return NextResponse.json(
+        { error: "Supervisors can only update operational availability, not stock, pricing, or dish definitions." },
+        { status: 403 }
+      );
+    }
+
     const existing = await prisma.lunchMenuItem.findUnique({ where: { id: itemId } });
     if (!existing) {
       return NextResponse.json({ error: "Item not found." }, { status: 404 });
+    }
+
+    if (auth.role === "supervisor") {
+      if (typeof body.isAvailable === "boolean") {
+        const reasonText = typeof body.reason === "string" ? body.reason.trim() : "";
+        if (!body.isAvailable && !reasonText) {
+          return NextResponse.json(
+            { error: "Supervisor must provide a reason when marking a dish unavailable." },
+            { status: 400 }
+          );
+        }
+        if (body.isAvailable && existing.stock !== null && existing.stock <= 0) {
+          return NextResponse.json(
+            { error: "Cannot restore availability when stock is 0; administrator replenishment approval required." },
+            { status: 400 }
+          );
+        }
+      }
     }
 
     const data: Record<string, unknown> = {};
@@ -333,6 +362,24 @@ export async function PATCH(req: Request) {
       });
     });
 
+    if (typeof body.isAvailable === "boolean") {
+      const reasonText = typeof body.reason === "string" ? body.reason.trim() : "";
+      await writeAuditLog({
+        actor: auth.actor,
+        actorRole: auth.role,
+        action: body.isAvailable
+          ? "LUNCH_ITEM_AVAILABILITY_RESTORED"
+          : "LUNCH_ITEM_MARKED_UNAVAILABLE",
+        entityType: "LunchMenuItem",
+        entityId: existing.id,
+        entityName: existing.name,
+        previousValue: String(existing.isAvailable),
+        newValue: String(body.isAvailable),
+        reason: reasonText || null,
+        approvalStatus: auth.role === "admin" ? "APPROVED" : "PENDING_REVIEW",
+      });
+    }
+
     const updatedDay = await prisma.lunchMenuDay.findUnique({
       where: { id: existing.menuDayId },
       include: { items: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] } },
@@ -361,6 +408,15 @@ export async function DELETE(req: Request) {
     }
 
     await prisma.lunchMenuItem.delete({ where: { id: itemId } });
+    await writeAuditLog({
+      actor: auth.actor,
+      actorRole: auth.role,
+      action: "LUNCH_ITEM_DELETED",
+      entityType: "LunchMenuItem",
+      entityId: existing.id,
+      entityName: existing.name,
+      previousValue: existing.name,
+    });
     const updatedDay = await prisma.lunchMenuDay.findUnique({
       where: { id: existing.menuDayId },
       include: { items: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] } },

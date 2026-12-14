@@ -13,14 +13,27 @@ interface TrackedOrder {
   trackingEvents?: { status: string; note: string; createdAt?: string }[];
 }
 
-const ORDER_STEPS = [
-  { key: "PENDING_PAYMENT", label: "Order Placed" },
-  { key: "PAYMENT_SUBMITTED", label: "Payment Sent" },
-  { key: "CONFIRMED", label: "Confirmed" },
-  { key: "PREPARING", label: "Preparing" },
-  { key: "OUT_FOR_DELIVERY", label: "On the Way" },
-  { key: "COMPLETED", label: "Delivered" },
-];
+function getOrderSteps(fulfillmentType: string) {
+  if (fulfillmentType === "COLLECTION") {
+    return [
+      { key: "PENDING_PAYMENT", label: "Order Placed" },
+      { key: "PAYMENT_SUBMITTED", label: "Payment Sent" },
+      { key: "CONFIRMED", label: "Authorised" },
+      { key: "PREPARING", label: "Preparing" },
+      { key: "READY_FOR_PICKUP", label: "Ready for Pickup" },
+      { key: "COMPLETED", label: "Collected" },
+    ];
+  }
+  return [
+    { key: "PENDING_PAYMENT", label: "Order Placed" },
+    { key: "PAYMENT_SUBMITTED", label: "Payment Sent" },
+    { key: "CONFIRMED", label: "Authorised" },
+    { key: "PREPARING", label: "Preparing" },
+    { key: "READY_FOR_DISPATCH", label: "Ready for Dispatch" },
+    { key: "OUT_FOR_DELIVERY", label: "Out for Delivery" },
+    { key: "COMPLETED", label: "Delivered" },
+  ];
+}
 
 function TrackLookupContent() {
   const params = useSearchParams();
@@ -83,39 +96,42 @@ function TrackLookupContent() {
 
         {errorMsg && <p className="bd hot" style={{ marginTop: 12 }}>{errorMsg}</p>}
 
-        {order && (
-          <div className="boxp hl" style={{ marginTop: 18 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-              <h3>Order {order.reference}</h3>
-              <span className="bd ok">{order.status}</span>
-            </div>
-            <p className="note">
-              {order.fulfillmentType} • Total: <strong>GHS {order.totalGhs}</strong>
-            </p>
+        {order && (() => {
+          const steps = getOrderSteps(order.fulfillmentType);
+          const currentIdx = steps.findIndex((s) => s.key === order.status);
+          return (
+            <div className="boxp hl" style={{ marginTop: 18 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                <h3>Order {order.reference}</h3>
+                <span className="bd ok">{order.status.replaceAll("_", " ")}</span>
+              </div>
+              <p className="note">
+                {order.fulfillmentType} • Total: <strong>GHS {order.totalGhs}</strong>
+              </p>
 
-            <div className="steps" style={{ "--n": ORDER_STEPS.length } as React.CSSProperties}>
-              {ORDER_STEPS.map((step, i) => {
-                const currentIdx = ORDER_STEPS.findIndex((s) => s.key === order.status);
-                return <i key={step.key} className={i <= Math.max(0, currentIdx) ? "on" : ""} />;
-              })}
-            </div>
-            <div className="stlab" style={{ "--n": ORDER_STEPS.length } as React.CSSProperties}>
-              {ORDER_STEPS.map((step) => (
-                <span key={step.key}>{step.label}</span>
-              ))}
-            </div>
-
-            {order.trackingEvents && order.trackingEvents.length > 0 && (
-              <ul style={{ marginTop: 16, paddingLeft: 18 }}>
-                {order.trackingEvents.map((ev, idx) => (
-                  <li key={idx} style={{ marginBottom: 6 }}>
-                    <strong>{ev.status}</strong>: {ev.note}
-                  </li>
+              <div className="steps" style={{ "--n": steps.length } as React.CSSProperties}>
+                {steps.map((step, i) => (
+                  <i key={step.key} className={i <= Math.max(0, currentIdx) ? "on" : ""} />
                 ))}
-              </ul>
-            )}
-          </div>
-        )}
+              </div>
+              <div className="stlab" style={{ "--n": steps.length } as React.CSSProperties}>
+                {steps.map((step) => (
+                  <span key={step.key}>{step.label}</span>
+                ))}
+              </div>
+
+              {order.trackingEvents && order.trackingEvents.length > 0 && (
+                <ul style={{ marginTop: 16, paddingLeft: 18 }}>
+                  {order.trackingEvents.map((ev, idx) => (
+                    <li key={idx} style={{ marginBottom: 6 }}>
+                      <strong>{ev.status.replaceAll("_", " ")}</strong>: {ev.note}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          );
+        })()}
       </div>
     </main>
   );

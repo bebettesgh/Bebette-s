@@ -150,3 +150,70 @@ model LunchMenuItem {
 
   @@map("lunch_menu_item")
 }
+
+model AuditLog {
+  id             String        @id @default(cuid())
+  actorId        String?       @map("actor_id")
+  actor          StaffAccount? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  actorRole      String        @map("actor_role")
+  actorLabel     String?       @map("actor_label")
+  action         String
+  entityType     String        @map("entity_type")
+  entityId       String?       @map("entity_id")
+  entityName     String?       @map("entity_name")
+  previousValue  String?       @map("previous_value")
+  newValue       String?       @map("new_value")
+  reason         String?
+  approvalStatus String        @default("APPROVED") @map("approval_status")
+  createdAt      DateTime      @default(now()) @map("created_at")
+
+  @@map("audit_log")
+}
+
+model OperationalReport {
+  id             String        @id @default(cuid())
+  reportType     String        @map("report_type") // LOW_STOCK | WASTAGE | UNAVAILABLE_CONCERN | REPLENISHMENT_REQUEST | SHIFT_HANDOVER
+  authorId       String?       @map("author_id")
+  author         StaffAccount? @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  authorRole     String        @map("author_role")
+  authorLabel    String?       @map("author_label")
+  targetName     String?       @map("target_name")
+  targetId       String?       @map("target_id")
+  message        String
+  status         String        @default("OPEN") // OPEN | REVIEWED | RESOLVED
+  reviewedByRole String?       @map("reviewed_by_role")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  @@map("operational_report")
+}
+
+model StaffAccount {
+  id                 String              @id @default(cuid())
+  username           String              @unique
+  email              String?             @unique
+  fullName           String              @map("full_name")
+  role               String              // "admin" | "supervisor" | "staff"
+  passwordHash       String              @map("password_hash")
+  isActive           Boolean             @default(true) @map("is_active")
+  tokenVersion       Int                 @default(1) @map("token_version")
+  auditLogs          AuditLog[]
+  operationalReports OperationalReport[]
+  createdAt          DateTime            @default(now()) @map("created_at")
+  updatedAt          DateTime            @updatedAt @map("updated_at")
+
+  @@map("staff_account")
+}
+
+model LoginAttempt {
+  key          String    @id
+  ipKey        String    @map("ip_key")
+  count        Int       @default(1)
+  windowStart  DateTime  @default(now()) @map("window_start")
+  blockedUntil DateTime? @map("blocked_until")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@index([ipKey])
+  @@index([windowStart])
+  @@map("login_attempt")
+}

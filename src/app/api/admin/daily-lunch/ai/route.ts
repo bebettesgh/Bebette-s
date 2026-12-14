@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServerAdminRole } from "@/lib/adminAuth";
+import { requireAdminRole } from "@/lib/adminAuth";
 import { DAILY_LUNCH_CATEGORIES, DIETARY_TAGS } from "@/lib/dailyLunch";
 
 function heuristicDescription(name: string, category: string): string {
@@ -153,10 +153,8 @@ async function callOpenAiJson(prompt: string): Promise<string | null> {
 }
 
 export async function POST(req: Request) {
-  const role = await getServerAdminRole(req);
-  if (!role) {
-    return NextResponse.json({ error: "Admin or staff sign-in required." }, { status: 401 });
-  }
+  const auth = await requireAdminRole(req, ["admin"]);
+  if ("response" in auth) return auth.response;
 
   try {
     const body = await req.json();
