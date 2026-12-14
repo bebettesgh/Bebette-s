@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import SiteFooter from "@/components/SiteFooter";
@@ -97,28 +98,51 @@ function TrackLookupContent() {
         {errorMsg && <p className="bd hot" style={{ marginTop: 12 }}>{errorMsg}</p>}
 
         {order && (() => {
+          const isTerminated = order.status === "CANCELLED" || order.status === "EXPIRED";
           const steps = getOrderSteps(order.fulfillmentType);
           const currentIdx = steps.findIndex((s) => s.key === order.status);
           return (
             <div className="boxp hl" style={{ marginTop: 18 }}>
               <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
                 <h3>Order {order.reference}</h3>
-                <span className="bd ok">{order.status.replaceAll("_", " ")}</span>
+                <span className={isTerminated ? "bd hot" : "bd ok"}>
+                  {order.status.replaceAll("_", " ")}
+                </span>
               </div>
               <p className="note">
                 {order.fulfillmentType} • Total: <strong>GHS {order.totalGhs}</strong>
               </p>
 
-              <div className="steps" style={{ "--n": steps.length } as React.CSSProperties}>
-                {steps.map((step, i) => (
-                  <i key={step.key} className={i <= Math.max(0, currentIdx) ? "on" : ""} />
-                ))}
-              </div>
-              <div className="stlab" style={{ "--n": steps.length } as React.CSSProperties}>
-                {steps.map((step) => (
-                  <span key={step.key}>{step.label}</span>
-                ))}
-              </div>
+              {isTerminated ? (
+                <div className="boxp" style={{ marginTop: 12, marginBottom: 0 }}>
+                  <strong>
+                    {order.status === "EXPIRED"
+                      ? "Payment window expired — order cancelled and items released."
+                      : "Order cancelled"}
+                  </strong>
+                  <p className="note" style={{ marginTop: 6 }}>
+                    {order.status === "EXPIRED"
+                      ? "Your 30-minute payment window ended before payment was verified. Please place a new order if you wish to continue."
+                      : "This order has been cancelled. Please place a new order or contact us on WhatsApp if you need assistance."}
+                  </p>
+                  <Link href="/#categories" className="btn" style={{ marginTop: 8 }}>
+                    Browse Menu to Place New Order
+                  </Link>
+                </div>
+              ) : (
+                <>
+                  <div className="steps" style={{ "--n": steps.length } as React.CSSProperties}>
+                    {steps.map((step, i) => (
+                      <i key={step.key} className={i <= Math.max(0, currentIdx) ? "on" : ""} />
+                    ))}
+                  </div>
+                  <div className="stlab" style={{ "--n": steps.length } as React.CSSProperties}>
+                    {steps.map((step) => (
+                      <span key={step.key}>{step.label}</span>
+                    ))}
+                  </div>
+                </>
+              )}
 
               {order.trackingEvents && order.trackingEvents.length > 0 && (
                 <ul style={{ marginTop: 16, paddingLeft: 18 }}>

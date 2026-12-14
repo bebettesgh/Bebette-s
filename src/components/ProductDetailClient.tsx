@@ -9,15 +9,26 @@ import SiteHeader from "@/components/SiteHeader";
 import {
   getCategoryBySlug,
   getProductImageUrl,
+  type MarketplaceCategoryMeta,
   type MarketplaceProduct,
 } from "@/lib/marketplace";
 
-export default function ProductDetailClient({ product }: { product: MarketplaceProduct }) {
+function isSkuOrderable(sku: { isAvailable: boolean; stock?: number | null }) {
+  return sku.isAvailable && (sku.stock === null || sku.stock === undefined || sku.stock > 0);
+}
+
+export default function ProductDetailClient({
+  product,
+  category: categoryProp,
+}: {
+  product: MarketplaceProduct;
+  category?: MarketplaceCategoryMeta | null;
+}) {
   const { addItem } = useCart();
-  const category = getCategoryBySlug(product.categorySlug);
+  const category = categoryProp ?? getCategoryBySlug(product.categorySlug);
 
   const [selectedSkuId, setSelectedSkuId] = useState<string>(
-    product.skus.length === 1 ? product.skus[0].id : ""
+    product.skus.length === 1 && isSkuOrderable(product.skus[0]) ? product.skus[0].id : ""
   );
   const [qty, setQty] = useState(1);
   const [addedBanner, setAddedBanner] = useState("");
@@ -68,7 +79,7 @@ export default function ProductDetailClient({ product }: { product: MarketplaceP
   }
 
   function handleAdd() {
-    if (!selectedSku || unitPrice === null) return;
+    if (!selectedSku || unitPrice === null || !product.isAvailable || !isSkuOrderable(selectedSku)) return;
     let customNotes: string | undefined;
     if (product.builder) {
       const parts: string[] = [];
@@ -93,6 +104,7 @@ export default function ProductDetailClient({ product }: { product: MarketplaceP
       skuName: selectedSku.label,
       unitPriceGhs: unitPrice,
       quantity: qty,
+      maxStock: selectedSku.stock ?? null,
       customNotes,
     });
     setAddedBanner(`Added ${qty}× ${product.name} (${selectedSku.label}) to your cart.`);
@@ -129,7 +141,7 @@ export default function ProductDetailClient({ product }: { product: MarketplaceP
                 kind={product.artKind}
                 hue={product.hue}
                 variant={skuIndex >= 0 ? skuIndex % 3 : 0}
-                imageUrl={getProductImageUrl(product)}
+                imageUrl={selectedSku?.imageUrl || getProductImageUrl(product)}
                 alt={product.name}
               />
             </div>
@@ -149,18 +161,25 @@ export default function ProductDetailClient({ product }: { product: MarketplaceP
                 <div className="f">
                   <label>Select Option (required to view price)</label>
                   <div className="chips">
-                    {product.skus.map((sku) => (
-                      <button
-                        key={sku.id}
-                        type="button"
-                        className="chip"
-                        aria-pressed={selectedSkuId === sku.id}
-                        disabled={!sku.isAvailable}
-                        onClick={() => setSelectedSkuId(sku.id)}
-                      >
-                        {sku.label} — GHS {sku.priceGhs}
-                      </button>
-                    ))}
+                    {product.skus.map((sku) => {
+                      const orderable = isSkuOrderable(sku);
+                      return (
+                        <button
+                          key={sku.id}
+                          type="button"
+                          className="chip"
+                          aria-pressed={selectedSkuId === sku.id}
+                          disabled={!orderable}
+                          onClick={() => {
+                            setSelectedSkuId(sku.id);
+                            setQty(1);
+                          }}
+                        >
+                          {sku.label} — GHS {sku.priceGhs}
+                          {!orderable ? " (Sold out)" : ""}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -233,7 +252,13 @@ export default function ProductDetailClient({ product }: { product: MarketplaceP
                     type="button"
                     className="chip"
                     aria-label="Increase quantity"
-                    onClick={() => setQty((q) => q + 1)}
+                    onClick={() =>
+                      setQty((q) =>
+                        selectedSku?.stock !== null && selectedSku?.stock !== undefined
+                          ? Math.min(selectedSku.stock, q + 1)
+                          : q + 1
+                      )
+                    }
                   >
                     +
                   </button>
@@ -241,10 +266,12 @@ export default function ProductDetailClient({ product }: { product: MarketplaceP
                   <button
                     type="button"
                     className="btn"
-                    disabled={!selectedSku || !product.isAvailable}
+                    disabled={!selectedSku || !product.isAvailable || !isSkuOrderable(selectedSku)}
                     onClick={handleAdd}
                   >
-                    Add to Cart
+                    {!product.isAvailable || (selectedSku && !isSkuOrderable(selectedSku))
+                      ? "Unavailable"
+                      : "Add to Cart"}
                   </button>
                 </div>
               </div>

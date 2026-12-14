@@ -31,6 +31,7 @@ export interface MarketplaceSku {
   label: string;
   priceGhs: number;
   isAvailable: boolean;
+  imageUrl?: string | null;
   stock?: number | null;
   hueShift?: number;
 }

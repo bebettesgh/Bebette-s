@@ -8,13 +8,19 @@ datasource db {
 }
 
 model Category {
-  id          String    @id @default(cuid())
-  slug        String    @unique
-  name        String
-  description String?
-  sortOrder   Int       @default(0)
-  products    Product[]
-  createdAt   DateTime  @default(now())
+  id            String    @id @default(cuid())
+  slug          String    @unique
+  name          String
+  description   String?
+  anchorId      String?
+  tagline       String?
+  highlightNote String?
+  artKind       String?
+  hue           Int?
+  isActive      Boolean   @default(true)
+  sortOrder     Int       @default(0)
+  products      Product[]
+  createdAt     DateTime  @default(now())
 }
 
 model Product {
@@ -27,19 +33,61 @@ model Product {
   isAvailable     Boolean      @default(true)
   isCustomBuilder Boolean      @default(false)
   leadTimeHours   Int          @default(0)
+  artKind         String?
+  hue             Int?
+  imageUrl        String?
+  isBestSeller    Boolean      @default(false)
+  isHighlight     Boolean      @default(false)
+  freshnessNote   String?
+  promoBadge      String?
+  promoWasGhs     Int?
+  promoStartsAt   DateTime?
+  promoEndsAt     DateTime?
+  builderConfig   Json?
+  sortOrder       Int          @default(0)
   skus            ProductSku[]
   createdAt       DateTime     @default(now())
 }
 
 model ProductSku {
-  id          String      @id @default(cuid())
-  productId   String
-  product     Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
-  name        String
-  priceGhs    Int
-  isAvailable Boolean     @default(true)
-  imageUrl    String?
-  orderItems  OrderItem[]
+  id                 String              @id @default(cuid())
+  productId          String
+  product            Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name               String
+  priceGhs           Int
+  isAvailable        Boolean             @default(true)
+  imageUrl           String?
+  sortOrder          Int                 @default(0)
+  trackInventory     Boolean             @default(false)
+  stockQuantity      Int?
+  reservedQuantity   Int                 @default(0) @map("reserved_quantity")
+  lowStockThreshold  Int?
+  hueShift           Int?
+  orderItems         OrderItem[]
+  inventoryMovements InventoryMovement[]
+}
+
+model InventoryMovement {
+  id            String        @id @default(cuid())
+  skuId         String?       @map("sku_id")
+  sku           ProductSku?   @relation(fields: [skuId], references: [id], onDelete: SetNull)
+  skuName       String?       @map("sku_name")
+  actorId       String?       @map("actor_id")
+  actor         StaffAccount? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  actorRole     String        @map("actor_role")
+  actorLabel    String?       @map("actor_label")
+  changeType    String        @map("change_type") // INITIAL_STOCK | RESTOCK | SALE_DEDUCTION | WASTAGE | MANUAL_ADJUSTMENT
+  quantityDelta Int           @map("quantity_delta")
+  previousStock Int?          @map("previous_stock")
+  newStock      Int?          @map("new_stock")
+  reason        String?
+  referenceId   String?       @map("reference_id")
+  createdAt     DateTime      @default(now()) @map("created_at")
+
+  @@index([skuId])
+  @@index([actorId])
+  @@index([createdAt])
+  @@map("inventory_movement")
 }
 
 model Order {
@@ -55,9 +103,16 @@ model Order {
   paymentDeadline DateTime
   paymentProofUrl String?
   paymentMethod   String?
-  orderType       String          @default("STANDARD") // "STANDARD" | "DAILY_LUNCH" | "MIXED"
-  lunchMenuDate   String?
-  items           OrderItem[]
+  orderType          String          @default("STANDARD") // "STANDARD" | "DAILY_LUNCH" | "MIXED"
+  lunchMenuDate      String?
+  inventoryStatus    String          @default("NONE") @map("inventory_status") // "NONE" | "RESERVED" | "COMMITTED" | "RELEASED"
+  reservedAt         DateTime?       @map("reserved_at")
+  committedAt        DateTime?       @map("committed_at")
+  releasedAt         DateTime?       @map("released_at")
+  expiredAt          DateTime?       @map("expired_at")
+  cancelledAt        DateTime?       @map("cancelled_at")
+  cancellationReason String?         @map("cancellation_reason")
+  items              OrderItem[]
   trackingEvents  TrackingEvent[]
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
@@ -199,6 +254,7 @@ model StaffAccount {
   tokenVersion       Int                 @default(1) @map("token_version")
   auditLogs          AuditLog[]
   operationalReports OperationalReport[]
+  inventoryMovements InventoryMovement[]
   createdAt          DateTime            @default(now()) @map("created_at")
   updatedAt          DateTime            @updatedAt @map("updated_at")
 

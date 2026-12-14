@@ -3,6 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import AdminCatalogPanel, {
+  type CatalogCategoryEntry,
+  type CatalogProductEntry,
+} from "@/components/AdminCatalogPanel";
+import AdminInventoryPanel, {
+  type InventoryMovementEntry,
+  type InventorySkuEntry,
+} from "@/components/AdminInventoryPanel";
 import DailyLunchAdminPanel from "@/components/DailyLunchAdminPanel";
 
 interface AdminOrder {
@@ -15,6 +23,9 @@ interface AdminOrder {
   totalGhs: number;
   paymentMethod: string | null;
   paymentProofUrl: string | null;
+  paymentDeadline?: string | null;
+  inventoryStatus?: string;
+  cancellationReason?: string | null;
   items: { id: string; productName: string; skuName: string; quantity: number; unitPriceGhs: number }[];
 }
 
@@ -71,9 +82,11 @@ const STATUS_OPTIONS = [
   "READY_FOR_DISPATCH",
   "OUT_FOR_DELIVERY",
   "COMPLETED",
+  "CANCELLED",
+  "EXPIRED",
 ];
 
-type AdminTab = "orders" | "menu" | "daily-lunch" | "reports" | "audit" | "staff";
+type AdminTab = "orders" | "menu" | "inventory" | "daily-lunch" | "reports" | "audit" | "staff";
 
 export default function AdminDashboard() {
   const router = useRouter();
@@ -89,7 +102,11 @@ export default function AdminDashboard() {
 
   const [tab, setTab] = useState<AdminTab>("orders");
   const [orders, setOrders] = useState<AdminOrder[]>([]);
-  const [products, setProducts] = useState<AdminProduct[]>([]);
+  const [products, setProducts] = useState<CatalogProductEntry[]>([]);
+  const [categories, setCategories] = useState<CatalogCategoryEntry[]>([]);
+  const [invSkus, setInvSkus] = useState<InventorySkuEntry[]>([]);
+  const [lowStockSkus, setLowStockSkus] = useState<InventorySkuEntry[]>([]);
+  const [invMovements, setInvMovements] = useState<InventoryMovementEntry[]>([]);
   const [reports, setReports] = useState<OperationalReportEntry[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
   const [staffAccounts, setStaffAccounts] = useState<StaffAccountEntry[]>([]);
@@ -100,6 +117,9 @@ export default function AdminDashboard() {
   const [newStaffPassword, setNewStaffPassword] = useState("");
   const [resetPassById, setResetPassById] = useState<Record<string, string>>({});
   const [staffNotice, setStaffNotice] = useState("");
+  const [orderFilter, setOrderFilter] = useState<"ALL" | "PENDING_PAYMENT" | "PAYMENT_SUBMITTED" | "TERMINATED">("ALL");
+  const [cancelReasons, setCancelReasons] = useState<Record<string, string>>({});
+  const [orderNotice, setOrderNotice] = useState("");
   const [loading, setLoading] = useState(false);
   const [actionError, setActionError] = useState("");
 
@@ -107,9 +127,10 @@ export default function AdminDashboard() {
     setLoading(true);
     setActionError("");
     try {
-      const [oRes, pRes, opRes, aRes, uRes] = await Promise.all([
+      const [oRes, pRes, iRes, opRes, aRes, uRes] = await Promise.all([
         fetch("/api/admin/orders"),
         fetch("/api/admin/products"),
+        fetch("/api/admin/inventory"),
         fetch("/api/admin/operations"),
         fetch("/api/admin/audit"),
         fetch("/api/admin/users"),
@@ -119,7 +140,17 @@ export default function AdminDashboard() {
         return;
       }
       if (oRes.ok) setOrders((await oRes.json()).orders || []);
-      if (pRes.ok) setProducts((await pRes.json()).products || []);
+      if (pRes.ok) {
+        const pData = await pRes.json();
+        setProducts(pData.products || []);
+        setCategories(pData.categories || []);
+      }
+      if (iRes.ok) {
+        const iData = await iRes.json();
+        setInvSkus(iData.skus || []);
+        setLowStockSkus(iData.lowStockSkus || []);
+        setInvMovements(iData.movements || []);
+      }
       if (opRes.ok) setReports((await opRes.json()).reports || []);
       if (aRes.ok) setAuditLogs((await aRes.json()).logs || []);
       if (uRes.ok) setStaffAccounts((await uRes.json()).accounts || []);
@@ -187,20 +218,45 @@ export default function AdminDashboard() {
     setAuditLogs([]);
   }
 
-  async function updateOrderStatus(orderId: string, status: string) {
+  async function updateOrderStatus(orderId: string, status: string, note?: string) {
     setActionError("");
+    setOrderNotice("");
     const res = await fetch("/api/admin/orders", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ orderId, status }),
+      body: JSON.stringify({ orderId, status, note }),
     });
     const data = await res.json();
     if (!res.ok) {
-      if (res.status === 401) setRole(null);
       setActionError(data.error || "Could not update order.");
       return;
     }
     setOrders((prev) => prev.map((o) => (o.id === orderId ? data.order : o)));
+    if (status === "CANCELLED") {
+      setCancelReasons((p) => ({ ...p, [orderId]: "" }));
+    }
+    await loadAll();
+  }
+
+  async function expireOverdueNow() {
+    setActionError("");
+    setOrderNotice("");
+    const res = await fetch("/api/admin/orders", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "EXPIRE_OVERDUE" }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setActionError(data.error || "Could not expire overdue orders.");
+      return;
+    }
+    setOrderNotice(
+      data.expiredCount > 0
+        ? `Expired ${data.expiredCount} overdue order(s) and released reserved stock.`
+        : "No overdue unpaid orders found."
+    );
+    await loadAll();
   }
 
   async function toggleAvailability(productId: string, current: boolean) {
@@ -432,7 +488,10 @@ export default function AdminDashboard() {
                 Orders &amp; Payments ({orders.length})
               </button>
               <button type="button" className="chip" aria-pressed={tab === "menu"} onClick={() => setTab("menu")}>
-                Menu &amp; Availability ({products.length})
+                Catalogue &amp; Promos ({products.length})
+              </button>
+              <button type="button" className="chip" aria-pressed={tab === "inventory"} onClick={() => setTab("inventory")}>
+                Inventory ({lowStockSkus.length} low)
               </button>
               <button type="button" className="chip" aria-pressed={tab === "daily-lunch"} onClick={() => setTab("daily-lunch")}>
                 Daily Lunch Menu
@@ -453,69 +512,143 @@ export default function AdminDashboard() {
 
             {!loading && tab === "orders" && (
               <div style={{ display: "grid", gap: 14 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+                  <div className="chips">
+                    <button type="button" className="chip" aria-pressed={orderFilter === "ALL"} onClick={() => setOrderFilter("ALL")}>
+                      All ({orders.length})
+                    </button>
+                    <button type="button" className="chip" aria-pressed={orderFilter === "PENDING_PAYMENT"} onClick={() => setOrderFilter("PENDING_PAYMENT")}>
+                      Pending Payment ({orders.filter((o) => o.status === "PENDING_PAYMENT").length})
+                    </button>
+                    <button type="button" className="chip" aria-pressed={orderFilter === "PAYMENT_SUBMITTED"} onClick={() => setOrderFilter("PAYMENT_SUBMITTED")}>
+                      Awaiting Verification ({orders.filter((o) => o.status === "PAYMENT_SUBMITTED").length})
+                    </button>
+                    <button type="button" className="chip" aria-pressed={orderFilter === "TERMINATED"} onClick={() => setOrderFilter("TERMINATED")}>
+                      Expired / Cancelled ({orders.filter((o) => o.status === "EXPIRED" || o.status === "CANCELLED").length})
+                    </button>
+                  </div>
+                  <button type="button" className="chip" onClick={expireOverdueNow}>
+                    Expire Overdue Orders
+                  </button>
+                </div>
+
+                {orderNotice && <p className="bd ok">{orderNotice}</p>}
                 {orders.length === 0 && (
                   <div className="boxp">No orders yet. Place one on the customer site to see it here.</div>
                 )}
-                {orders.map((order) => (
-                  <div key={order.id} className="boxp">
-                    <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-                      <strong>{order.reference} — {order.customerName} ({order.customerPhone})</strong>
-                      <span className="bd">{order.status}</span>
-                    </div>
-                    <p className="note">
-                      {order.fulfillmentType} • Total: <strong>GHS {order.totalGhs}</strong>
-                      {order.paymentMethod ? ` • Paid via ${order.paymentMethod} (${order.paymentProofUrl || "proof"})` : ""}
-                    </p>
-                    <ul style={{ paddingLeft: 18, margin: "8px 0" }}>
-                      {order.items.map((item) => (
-                        <li key={item.id}>
-                          {item.quantity}× {item.productName} ({item.skuName}) — GHS {item.unitPriceGhs * item.quantity}
-                        </li>
-                      ))}
-                    </ul>
-                    <div className="chips">
-                      {STATUS_OPTIONS.map((st) => (
-                        <button
-                          key={st}
-                          type="button"
-                          className="chip"
-                          aria-pressed={order.status === st}
-                          onClick={() => updateOrderStatus(order.id, st)}
-                        >
-                          {st.replaceAll("_", " ")}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
+                {orders
+                  .filter((o) => {
+                    if (orderFilter === "ALL") return true;
+                    if (orderFilter === "TERMINATED") return o.status === "EXPIRED" || o.status === "CANCELLED";
+                    return o.status === orderFilter;
+                  })
+                  .map((order) => {
+                    const deadlineMs = order.paymentDeadline ? new Date(order.paymentDeadline).getTime() : null;
+                    const minsLeft = deadlineMs !== null ? Math.round((deadlineMs - Date.now()) / 60000) : null;
+                    const isUnpaidStage = order.status === "PENDING_PAYMENT" || order.status === "PAYMENT_SUBMITTED";
+                    const canCancel = isUnpaidStage || order.status === "CONFIRMED";
+
+                    return (
+                      <div key={order.id} className="boxp">
+                        <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                          <strong>{order.reference} — {order.customerName} ({order.customerPhone})</strong>
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                            {order.inventoryStatus && order.inventoryStatus !== "NONE" && (
+                              <span className="bd">Stock: {order.inventoryStatus}</span>
+                            )}
+                            {isUnpaidStage && minsLeft !== null && (
+                              <span className={minsLeft < 0 ? "bd hot" : "bd"}>
+                                {minsLeft < 0 ? `OVERDUE (${Math.abs(minsLeft)}m)` : `${minsLeft}m left`}
+                              </span>
+                            )}
+                            <span className={order.status === "EXPIRED" || order.status === "CANCELLED" ? "bd hot" : "bd"}>
+                              {order.status}
+                            </span>
+                          </div>
+                        </div>
+                        <p className="note">
+                          {order.fulfillmentType} • Total: <strong>GHS {order.totalGhs}</strong>
+                          {order.paymentMethod ? ` • Proof: ${order.paymentMethod} (${order.paymentProofUrl || "uploaded"})` : ""}
+                          {order.paymentDeadline && isUnpaidStage ? ` • Deadline: ${new Date(order.paymentDeadline).toLocaleTimeString()}` : ""}
+                        </p>
+                        {order.cancellationReason && (
+                          <p className="note" style={{ color: "var(--redk)" }}>
+                            Reason: {order.cancellationReason}
+                          </p>
+                        )}
+                        <ul style={{ paddingLeft: 18, margin: "8px 0" }}>
+                          {order.items.map((item) => (
+                            <li key={item.id}>
+                              {item.quantity}× {item.productName} ({item.skuName}) — GHS {item.unitPriceGhs * item.quantity}
+                            </li>
+                          ))}
+                        </ul>
+
+                        {order.status === "PAYMENT_SUBMITTED" && (
+                          <div style={{ marginBottom: 10 }}>
+                            <button
+                              type="button"
+                              className="btn"
+                              onClick={() => updateOrderStatus(order.id, "CONFIRMED", "Payment verified by administrator")}
+                            >
+                              Verify &amp; Confirm Payment
+                            </button>
+                          </div>
+                        )}
+
+                        {canCancel && (
+                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
+                            <input
+                              placeholder="Cancellation reason (required)"
+                              value={cancelReasons[order.id] ?? ""}
+                              onChange={(e) => setCancelReasons((p) => ({ ...p, [order.id]: e.target.value }))}
+                              style={{ maxWidth: 260 }}
+                            />
+                            <button
+                              type="button"
+                              className="chip"
+                              disabled={!(cancelReasons[order.id] ?? "").trim()}
+                              onClick={() => updateOrderStatus(order.id, "CANCELLED", cancelReasons[order.id])}
+                            >
+                              Cancel Order
+                            </button>
+                          </div>
+                        )}
+
+                        <div className="chips">
+                          {STATUS_OPTIONS.filter((st) => st !== "CANCELLED").map((st) => (
+                            <button
+                              key={st}
+                              type="button"
+                              className="chip"
+                              aria-pressed={order.status === st}
+                              onClick={() => updateOrderStatus(order.id, st)}
+                            >
+                              {st.replaceAll("_", " ")}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
               </div>
             )}
 
             {!loading && tab === "menu" && (
-              <div className="grid">
-                {products.map((product) => (
-                  <div key={product.id} className="card">
-                    <div className="cb">
-                      <span className="bd">{product.category.name}</span>
-                      <h3>{product.name}</h3>
-                      <ul style={{ paddingLeft: 18, margin: "6px 0" }}>
-                        {product.skus.map((sku) => (
-                          <li key={sku.id}>
-                            {sku.name}: <strong>GHS {sku.priceGhs}</strong>
-                          </li>
-                        ))}
-                      </ul>
-                      <button
-                        type="button"
-                        className={product.isAvailable ? "btn" : "btn alt"}
-                        onClick={() => toggleAvailability(product.id, product.isAvailable)}
-                      >
-                        {product.isAvailable ? "Available (Click to Pause)" : "Paused (Click to Enable)"}
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <AdminCatalogPanel
+                products={products}
+                categories={categories}
+                onReload={loadAll}
+              />
+            )}
+
+            {!loading && tab === "inventory" && (
+              <AdminInventoryPanel
+                skus={invSkus}
+                lowStockSkus={lowStockSkus}
+                movements={invMovements}
+                onReload={loadAll}
+              />
             )}
 
             {tab === "daily-lunch" && <DailyLunchAdminPanel />}

@@ -1,0 +1,11 @@
+-- Phase 2.3B: Additive Order Lifecycle & Inventory Reservation Columns
+
+ALTER TABLE "ProductSku" ADD COLUMN IF NOT EXISTS "reserved_quantity" INTEGER NOT NULL DEFAULT 0;
+
+ALTER TABLE "Order" ADD COLUMN IF NOT EXISTS "inventory_status" TEXT NOT NULL DEFAULT 'NONE';
+ALTER TABLE "Order" ADD COLUMN IF NOT EXISTS "reserved_at" TIMESTAMP(3);
+ALTER TABLE "Order" ADD COLUMN IF NOT EXISTS "committed_at" TIMESTAMP(3);
+ALTER TABLE "Order" ADD COLUMN IF NOT EXISTS "released_at" TIMESTAMP(3);
+ALTER TABLE "Order" ADD COLUMN IF NOT EXISTS "expired_at" TIMESTAMP(3);
+ALTER TABLE "Order" ADD COLUMN IF NOT EXISTS "cancelled_at" TIMESTAMP(3);
+ALTER TABLE "Order" ADD COLUMN IF NOT EXISTS "cancellation_reason" TEXT;

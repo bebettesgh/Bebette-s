@@ -1,8 +1,10 @@
 import { notFound, redirect } from "next/navigation";
 import CategoryPageClient from "@/components/CategoryPageClient";
+import SiteFooter from "@/components/SiteFooter";
+import SiteHeader from "@/components/SiteHeader";
 import { type DailyLunchDayData, getTodayDateStr } from "@/lib/dailyLunch";
-import { getCategoryBySlug, getProductsByCategory } from "@/lib/marketplace";
 import { prisma } from "@/lib/prisma";
+import { loadStorefrontCategoryBySlug } from "@/lib/storefrontCatalog";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +22,25 @@ export default async function CategoryPage({
     redirect("/catering");
   }
 
-  const category = getCategoryBySlug(slug);
+  const { dbAvailable, category, products } = await loadStorefrontCategoryBySlug(slug);
+  if (!dbAvailable) {
+    return (
+      <>
+        <SiteHeader />
+        <main className="band">
+          <div className="wrap">
+            <div className="boxp hl">
+              <h1>Menu Temporarily Unavailable</h1>
+              <p className="note">
+                We could not reach our live menu database right now. Please refresh in a moment or message us on WhatsApp.
+              </p>
+            </div>
+          </div>
+        </main>
+        <SiteFooter />
+      </>
+    );
+  }
   if (!category) {
     notFound();
   }
@@ -62,6 +82,5 @@ export default async function CategoryPage({
     }
   }
 
-  const products = getProductsByCategory(category.slug);
   return <CategoryPageClient category={category} products={products} lunchDay={lunchDay} />;
 }

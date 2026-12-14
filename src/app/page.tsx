@@ -3,6 +3,7 @@ import Phase3Extras from "@/components/Phase3Extras";
 import { INITIAL_EVENTS, type TasteAtlasEventItem } from "@/lib/catalog";
 import { type DailyLunchDayData, getTodayDateStr } from "@/lib/dailyLunch";
 import { prisma } from "@/lib/prisma";
+import { loadStorefrontCatalog } from "@/lib/storefrontCatalog";
 
 export const dynamic = "force-dynamic";
 
@@ -71,9 +72,18 @@ async function loadData(): Promise<{
 }
 
 export default async function HomePage() {
-  const { events, lunchDay } = await loadData();
+  const [{ events, lunchDay }, catalog] = await Promise.all([
+    loadData(),
+    loadStorefrontCatalog(),
+  ]);
   return (
-    <LandingMarketplace initialEvents={events} initialLunchDay={lunchDay}>
+    <LandingMarketplace
+      initialCategories={catalog.categories}
+      initialProducts={catalog.products}
+      catalogUnavailable={!catalog.dbAvailable}
+      initialEvents={events}
+      initialLunchDay={lunchDay}
+    >
       <Phase3Extras />
     </LandingMarketplace>
   );

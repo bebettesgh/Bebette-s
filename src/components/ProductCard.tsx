@@ -5,6 +5,10 @@ import { useCart } from "@/components/CartProvider";
 import { DishArt } from "@/components/DishArt";
 import { getProductImageUrl, type MarketplaceProduct } from "@/lib/marketplace";
 
+function isSkuOrderable(sku: { isAvailable: boolean; stock?: number | null }) {
+  return sku.isAvailable && (sku.stock === null || sku.stock === undefined || sku.stock > 0);
+}
+
 export default function ProductCard({ product }: { product: MarketplaceProduct }) {
   const { addItem } = useCart();
 
@@ -12,8 +16,10 @@ export default function ProductCard({ product }: { product: MarketplaceProduct }
   const singleSku = isSingleSku ? product.skus[0] : null;
   const uniquePrices = new Set(product.skus.map((s) => s.priceGhs));
   const hasMultiplePrices = product.skus.length > 1 && uniquePrices.size > 1;
+  const anyOrderable = product.isAvailable && product.skus.some(isSkuOrderable);
+  const singleOrderable = Boolean(singleSku && product.isAvailable && isSkuOrderable(singleSku));
 
-  const statusBadge = !product.isAvailable ? (
+  const statusBadge = !anyOrderable ? (
     <span className="bd hot">Sold out</span>
   ) : product.promoBadge ? (
     <span className="bd hot">{product.promoBadge}</span>
@@ -31,7 +37,7 @@ export default function ProductCard({ product }: { product: MarketplaceProduct }
         <DishArt
           kind={product.artKind}
           hue={product.hue}
-          imageUrl={getProductImageUrl(product)}
+          imageUrl={singleSku?.imageUrl || getProductImageUrl(product)}
           alt={product.name}
         />
       </Link>
@@ -81,7 +87,7 @@ export default function ProductCard({ product }: { product: MarketplaceProduct }
           </div>
 
           <div style={{ display: "flex", gap: 6 }}>
-            {singleSku && product.isAvailable ? (
+            {singleOrderable && singleSku ? (
               <button
                 type="button"
                 className="btn"
@@ -93,11 +99,20 @@ export default function ProductCard({ product }: { product: MarketplaceProduct }
                     productName: product.name,
                     skuName: singleSku.label,
                     unitPriceGhs: singleSku.priceGhs,
+                    maxStock: singleSku.stock ?? null,
                   })
                 }
               >
                 Add
               </button>
+            ) : !anyOrderable ? (
+              <Link
+                href={`/products/${product.slug}`}
+                className="chip"
+                style={{ minHeight: 38, padding: "6px 14px", fontSize: 14 }}
+              >
+                Unavailable
+              </Link>
             ) : (
               <Link
                 href={`/products/${product.slug}`}

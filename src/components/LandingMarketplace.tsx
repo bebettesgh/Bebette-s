@@ -18,9 +18,9 @@ import {
 } from "@/lib/dailyLunch";
 import {
   CATERING_PACKAGES,
-  MARKETPLACE_CATEGORIES,
-  MARKETPLACE_PRODUCTS,
+  type MarketplaceCategoryMeta,
   type MarketplaceCategorySlug,
+  type MarketplaceProduct,
 } from "@/lib/marketplace";
 
 const WEEKDAY_NAMES = [
@@ -34,10 +34,16 @@ const WEEKDAY_NAMES = [
 ];
 
 export default function LandingMarketplace({
+  initialCategories,
+  initialProducts,
+  catalogUnavailable = false,
   initialEvents,
   initialLunchDay,
   children,
 }: {
+  initialCategories: MarketplaceCategoryMeta[];
+  initialProducts: MarketplaceProduct[];
+  catalogUnavailable?: boolean;
   initialEvents: TasteAtlasEventItem[];
   initialLunchDay: DailyLunchDayData | null;
   children?: React.ReactNode;
@@ -57,23 +63,23 @@ export default function LandingMarketplace({
   const searchResults = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return [];
-    return MARKETPLACE_PRODUCTS.filter(
+    return initialProducts.filter(
       (p) =>
         p.name.toLowerCase().includes(q) ||
         p.description.toLowerCase().includes(q) ||
         p.categorySlug.toLowerCase().includes(q)
     );
-  }, [search]);
+  }, [search, initialProducts]);
 
   const featuredProducts = useMemo(() => {
     if (featuredTab === "bestsellers") {
-      return MARKETPLACE_PRODUCTS.filter((p) => p.isBestSeller);
+      return initialProducts.filter((p) => p.isBestSeller);
     }
-    return MARKETPLACE_PRODUCTS.filter((p) => p.isHighlight);
-  }, [featuredTab]);
+    return initialProducts.filter((p) => p.isHighlight);
+  }, [featuredTab, initialProducts]);
 
   function renderStandardCategoryCarousel(slug: MarketplaceCategorySlug, title: string) {
-    const products = MARKETPLACE_PRODUCTS.filter((p) => p.categorySlug === slug);
+    const products = initialProducts.filter((p) => p.categorySlug === slug);
     return (
       <HorizontalCarousel label={title}>
         {products.map((product) => (
@@ -197,7 +203,19 @@ export default function LandingMarketplace({
 
         {/* 11 Vertical Category Showcase Sections in Exact Order (Unnumbered) */}
         <div id="categories">
-          {MARKETPLACE_CATEGORIES.map((cat) => {
+          {catalogUnavailable && (
+            <section className="band">
+              <div className="wrap">
+                <div className="boxp hl">
+                  <h2>Live Menu Temporarily Unavailable</h2>
+                  <p className="note">
+                    We are reconnecting to our live kitchen catalogue so prices and availability stay accurate. Please refresh shortly or reach us on WhatsApp.
+                  </p>
+                </div>
+              </div>
+            </section>
+          )}
+          {initialCategories.map((cat) => {
             if (cat.slug === "todays-lunch-menu") {
               return (
                 <section

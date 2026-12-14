@@ -62,6 +62,7 @@ export default function CheckoutPage() {
   const [customerPhone, setCustomerPhone] = useState("");
   const [fulfillmentType, setFulfillmentType] = useState<"DELIVERY" | "COLLECTION">("DELIVERY");
   const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [scheduledFor, setScheduledFor] = useState("");
   const [notes, setNotes] = useState("");
 
   const [activeOrder, setActiveOrder] = useState<OrderRecord | null>(null);
@@ -83,6 +84,7 @@ export default function CheckoutPage() {
         customerPhone,
         fulfillmentType,
         deliveryAddress,
+        scheduledFor: scheduledFor || undefined,
         notes,
         items,
         totalGhs,
@@ -234,6 +236,17 @@ export default function CheckoutPage() {
                   />
                 </div>
               )}
+              <div className="f">
+                <label htmlFor="co-scheduled">
+                  Requested Delivery / Pickup Date &amp; Time (required for 72h advance-order items)
+                </label>
+                <input
+                  id="co-scheduled"
+                  type="datetime-local"
+                  value={scheduledFor}
+                  onChange={(e) => setScheduledFor(e.target.value)}
+                />
+              </div>
               <div className="f">
                 <label htmlFor="co-notes">Order Notes (optional)</label>
                 <textarea

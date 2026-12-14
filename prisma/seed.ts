@@ -1,78 +1,118 @@
-import { PrismaClient } from "@prisma/client";
-import { INITIAL_EVENTS, INITIAL_PRODUCTS } from "../src/lib/catalog";
+import { Prisma, PrismaClient } from "@prisma/client";
+import { INITIAL_EVENTS } from "../src/lib/catalog";
 import {
   getOffsetDateStr,
   getTodayDateStr,
   INITIAL_LUNCH_SEED_ITEMS,
 } from "../src/lib/dailyLunch";
+import {
+  getProductImageUrl,
+  MARKETPLACE_CATEGORIES,
+  MARKETPLACE_PRODUCTS,
+} from "../src/lib/marketplace";
 
 const prisma = new PrismaClient();
 
 async function main() {
   const categoryMap = new Map<string, string>();
-  const categories = [
-    { slug: "breakfast", name: "Breakfast", sortOrder: 1 },
-    { slug: "daily-lunch", name: "Daily Lunch", sortOrder: 2 },
-    { slug: "bulk-meals", name: "Bulk Meals", sortOrder: 3 },
-    { slug: "pantry", name: "Pantry & Store", sortOrder: 4 },
-    { slug: "drinks", name: "Drinks", sortOrder: 5 },
-  ];
 
-  for (const cat of categories) {
+  for (let i = 0; i < MARKETPLACE_CATEGORIES.length; i++) {
+    const cat = MARKETPLACE_CATEGORIES[i];
     const record = await prisma.category.upsert({
       where: { slug: cat.slug },
-      update: { name: cat.name, sortOrder: cat.sortOrder },
-      create: cat,
+      update: {
+        anchorId: cat.anchorId,
+      },
+      create: {
+        slug: cat.slug,
+        name: cat.name,
+        description: cat.tagline,
+        anchorId: cat.anchorId,
+        tagline: cat.tagline,
+        highlightNote: cat.highlightNote ?? null,
+        artKind: cat.artKind,
+        hue: cat.hue,
+        isActive: true,
+        sortOrder: i + 1,
+      },
     });
     categoryMap.set(cat.slug, record.id);
   }
 
-  for (const prod of INITIAL_PRODUCTS) {
+  // Deactivate only explicit legacy pre-Phase-2 categories without deleting them (preserves historical OrderItem FKs)
+  await prisma.category.updateMany({
+    where: { slug: { in: ["daily-lunch", "pantry"] } },
+    data: { isActive: false },
+  });
+
+  for (let pIdx = 0; pIdx < MARKETPLACE_PRODUCTS.length; pIdx++) {
+    const prod = MARKETPLACE_PRODUCTS[pIdx];
     const categoryId = categoryMap.get(prod.categorySlug);
     if (!categoryId) continue;
 
-    await prisma.product.upsert({
-      where: { slug: prod.slug },
-      update: {
-        name: prod.name,
-        description: prod.description,
-        isAvailable: prod.isAvailable,
-        isCustomBuilder: Boolean(prod.isCustomBuilder),
-        leadTimeHours: prod.leadTimeHours,
-      },
-      create: {
-        id: prod.id,
-        slug: prod.slug,
-        name: prod.name,
-        description: prod.description,
-        categoryId,
-        isAvailable: prod.isAvailable,
-        isCustomBuilder: Boolean(prod.isCustomBuilder),
-        leadTimeHours: prod.leadTimeHours,
-        skus: {
-          create: prod.skus.map((sku) => ({
-            id: sku.id,
-            name: sku.name,
-            priceGhs: sku.priceGhs,
-            isAvailable: sku.isAvailable,
-          })),
-        },
-      },
+    const imageUrl = getProductImageUrl(prod);
+    const builderConfig = prod.builder
+      ? (prod.builder as unknown as Prisma.InputJsonValue)
+      : Prisma.DbNull;
+
+    const existingProd = await prisma.product.findFirst({
+      where: { OR: [{ id: prod.id }, { slug: prod.slug }] },
+      select: { id: true },
     });
+
+    const prodData = {
+      slug: prod.slug,
+      name: prod.name,
+      description: prod.description,
+      categoryId,
+      isAvailable: prod.isAvailable,
+      isCustomBuilder: Boolean(prod.builder),
+      leadTimeHours: prod.leadTimeHours ?? 0,
+      artKind: prod.artKind,
+      hue: prod.hue,
+      imageUrl,
+      isBestSeller: Boolean(prod.isBestSeller),
+      isHighlight: Boolean(prod.isHighlight),
+      freshnessNote: prod.freshnessNote ?? null,
+      promoBadge: prod.promoBadge ?? null,
+      promoWasGhs: prod.promoWasGhs ?? null,
+      builderConfig,
+      sortOrder: pIdx + 1,
+    };
+
+    const dbProduct = existingProd
+      ? existingProd
+      : await prisma.product.create({
+          data: { id: prod.id, ...prodData },
+          select: { id: true },
+        });
+
+    for (let sIdx = 0; sIdx < prod.skus.length; sIdx++) {
+      const sku = prod.skus[sIdx];
+      const hasStock = sku.stock !== undefined && sku.stock !== null;
+      await prisma.productSku.upsert({
+        where: { id: sku.id },
+        update: {},
+        create: {
+          id: sku.id,
+          productId: dbProduct.id,
+          name: sku.label,
+          priceGhs: sku.priceGhs,
+          isAvailable: sku.isAvailable,
+          sortOrder: sIdx + 1,
+          trackInventory: hasStock,
+          stockQuantity: hasStock ? sku.stock! : null,
+          lowStockThreshold: hasStock ? 5 : null,
+          hueShift: sku.hueShift ?? null,
+        },
+      });
+    }
   }
 
   for (const ev of INITIAL_EVENTS) {
     await prisma.tasteAtlasEvent.upsert({
       where: { slug: ev.slug },
-      update: {
-        title: ev.title,
-        theme: ev.theme,
-        eventDate: new Date(ev.eventDate),
-        totalSeats: ev.totalSeats,
-        bookedSeats: ev.bookedSeats,
-        priceGhs: ev.priceGhs,
-        description: ev.description,
-      },
+      update: {},
       create: {
         id: ev.id,
         slug: ev.slug,
@@ -143,23 +183,6 @@ async function main() {
           })),
         },
       },
-    });
-  } else if (existingToday.items.length === 0) {
-    await prisma.lunchMenuItem.createMany({
-      data: INITIAL_LUNCH_SEED_ITEMS.map((item) => ({
-        menuDayId: existingToday.id,
-        name: item.name,
-        description: item.description,
-        category: item.category,
-        priceGhs: item.priceGhs,
-        imageUrl: item.imageUrl ?? null,
-        tags: item.tags,
-        allergens: item.allergens,
-        stock: item.stock,
-        isAvailable: item.isAvailable,
-        isSpecial: item.isSpecial,
-        sortOrder: item.sortOrder,
-      })),
     });
   }
 

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireAdminRole } from "@/lib/adminAuth";
 import { writeAuditLog } from "@/lib/audit";
+import { expireOverdueOrders } from "@/lib/orderExpiry";
+import { commitOrderReservation, releaseOrderReservation } from "@/lib/orderInventory";
 import { prisma } from "@/lib/prisma";
 
 const ALLOWED_ORDER_STATUSES = [
@@ -12,6 +14,8 @@ const ALLOWED_ORDER_STATUSES = [
   "READY_FOR_DISPATCH",
   "OUT_FOR_DELIVERY",
   "COMPLETED",
+  "CANCELLED",
+  "EXPIRED",
 ] as const;
 
 const KITCHEN_VISIBLE_STATUSES = [
@@ -27,11 +31,11 @@ function getValidNextStatuses(currentStatus: string, fulfillmentType: string): s
   const isCollection = fulfillmentType === "COLLECTION";
   switch (currentStatus) {
     case "PENDING_PAYMENT":
-      return ["PAYMENT_SUBMITTED", "CONFIRMED"];
+      return ["PAYMENT_SUBMITTED", "CONFIRMED", "CANCELLED", "EXPIRED"];
     case "PAYMENT_SUBMITTED":
-      return ["CONFIRMED", "PENDING_PAYMENT"];
+      return ["CONFIRMED", "PENDING_PAYMENT", "CANCELLED", "EXPIRED"];
     case "CONFIRMED":
-      return ["PREPARING"];
+      return ["PREPARING", "CANCELLED"];
     case "PREPARING":
       return isCollection ? ["READY_FOR_PICKUP"] : ["READY_FOR_DISPATCH"];
     case "READY_FOR_PICKUP":
@@ -65,6 +69,9 @@ export async function GET(req: Request) {
         totalGhs: isAdmin,
         paymentMethod: isAdmin,
         paymentProofUrl: isAdmin,
+        paymentDeadline: isAdmin,
+        inventoryStatus: isAdmin,
+        cancellationReason: isAdmin,
         orderType: true,
         lunchMenuDate: true,
         createdAt: true,
@@ -85,6 +92,27 @@ export async function PATCH(req: Request) {
 
   try {
     const body = await req.json();
+
+    if (body.action === "EXPIRE_OVERDUE") {
+      if (auth.role !== "admin") {
+        return NextResponse.json(
+          { error: "Only administrators can trigger overdue order expiry." },
+          { status: 403 }
+        );
+      }
+      const result = await expireOverdueOrders({ batchSize: 50, actor: auth.actor });
+      if (result.expiredCount > 0) {
+        await writeAuditLog({
+          actor: auth.actor,
+          actorRole: auth.role,
+          action: "ORDERS_EXPIRED_BATCH",
+          entityType: "Order",
+          newValue: `Expired ${result.expiredCount} order(s): ${result.expiredReferences.join(", ")}`,
+        });
+      }
+      return NextResponse.json({ ok: true, ...result });
+    }
+
     const orderId = typeof body.orderId === "string" ? body.orderId.trim() : "";
     const status = typeof body.status === "string" ? body.status.trim() : "";
     const note = typeof body.note === "string" ? body.note.trim() : "";
@@ -93,14 +121,27 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: "orderId and status are required." }, { status: 400 });
     }
 
+    if (status === "CANCELLED" && !note) {
+      return NextResponse.json(
+        { error: "A cancellation reason is required." },
+        { status: 400 }
+      );
+    }
+
     if (!ALLOWED_ORDER_STATUSES.includes(status as (typeof ALLOWED_ORDER_STATUSES)[number])) {
       return NextResponse.json({ error: "Invalid order status." }, { status: 400 });
     }
 
-    if (status === "CONFIRMED" || status === "PENDING_PAYMENT" || status === "PAYMENT_SUBMITTED") {
+    if (
+      status === "CONFIRMED" ||
+      status === "PENDING_PAYMENT" ||
+      status === "PAYMENT_SUBMITTED" ||
+      status === "CANCELLED" ||
+      status === "EXPIRED"
+    ) {
       if (auth.role !== "admin") {
         return NextResponse.json(
-          { error: "Only administrators can verify or modify payment status." },
+          { error: "Only administrators can verify payments, cancel orders, or expire orders." },
           { status: 403 }
         );
       }
@@ -136,22 +177,74 @@ export async function PATCH(req: Request) {
     }
 
     const actorDisplay = auth.actor.fullName || auth.actor.username || auth.role;
-    const order = await prisma.order.update({
-      where: { id: orderId },
-      data: {
-        status,
-        trackingEvents: {
-          create: {
+
+    const txResult = await prisma.$transaction(async (tx) => {
+      if (status === "CANCELLED" || status === "EXPIRED") {
+        const releaseReason =
+          note ||
+          (status === "EXPIRED"
+            ? "Expired by administrator"
+            : "Cancelled by administrator");
+
+        const released = await releaseOrderReservation(tx, {
+          orderId,
+          targetStatus: status,
+          eligibleStatuses: [existing.status],
+          reason: releaseReason,
+          actor: auth.actor,
+        });
+
+        if (!released.transitioned) {
+          return { conflict: true as const };
+        }
+
+        await tx.trackingEvent.create({
+          data: {
+            orderId,
+            status,
+            note: releaseReason,
+          },
+        });
+      } else {
+        const claimed = await tx.order.updateMany({
+          where: { id: orderId, status: existing.status },
+          data: { status },
+        });
+        if (claimed.count !== 1) {
+          return { conflict: true as const };
+        }
+
+        if (status === "CONFIRMED") {
+          await commitOrderReservation(tx, orderId, auth.actor);
+        }
+
+        await tx.trackingEvent.create({
+          data: {
+            orderId,
             status,
             note: note || `Status updated to ${status.replaceAll("_", " ")} by ${actorDisplay}.`,
           },
+        });
+      }
+
+      const updatedOrder = await tx.order.findUnique({
+        where: { id: orderId },
+        include: {
+          items: true,
+          trackingEvents: { orderBy: { createdAt: "desc" } },
         },
-      },
-      include: {
-        items: true,
-        trackingEvents: { orderBy: { createdAt: "desc" } },
-      },
+      });
+      return { conflict: false as const, order: updatedOrder };
     });
+
+    if (txResult.conflict || !txResult.order) {
+      return NextResponse.json(
+        { error: "Order status changed concurrently. Please refresh and try again." },
+        { status: 409 }
+      );
+    }
+
+    const order = txResult.order;
 
     await writeAuditLog({
       actor: auth.actor,

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "src/app/api/schedules/expire-orders/route.ts": {
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
+    }
+  },
+  "schedules": {
+    "expire-unpaid-orders": {
+      "schedule": "*/15 * * * *",
+      "timezone": "UTC",
+      "function": "api/schedules/expire-orders"
+    }
+  }
+}
