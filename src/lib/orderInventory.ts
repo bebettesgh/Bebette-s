@@ -195,3 +195,181 @@ export async function releaseOrderReservation(
 
   return { transitioned: false, releasedStock: false };
 }
+
+export async function reserveCatalogSkuStock(
+  tx: Prisma.TransactionClient,
+  params: {
+    skuId: string;
+    quantity: number;
+    reference: string;
+    reason: string;
+    actor?: AuthActor | null;
+  }
+): Promise<{ reserved: boolean; productName?: string; skuName?: string }> {
+  const sku = await tx.productSku.findUnique({
+    where: { id: params.skuId },
+    include: { product: { select: { name: true } } },
+  });
+  if (!sku) return { reserved: false };
+
+  if (sku.trackInventory && sku.stockQuantity !== null) {
+    const previousStock = sku.stockQuantity;
+    const updated = await tx.productSku.updateMany({
+      where: {
+        id: sku.id,
+        trackInventory: true,
+        stockQuantity: { gte: params.quantity },
+      },
+      data: {
+        stockQuantity: { decrement: params.quantity },
+        reservedQuantity: { increment: params.quantity },
+      },
+    });
+    if (updated.count === 0) {
+      throw new Error(
+        `${sku.product.name} (${sku.name}) is out of stock or has insufficient quantity remaining.`
+      );
+    }
+    await tx.inventoryMovement.create({
+      data: {
+        skuId: sku.id,
+        skuName: `${sku.product.name} (${sku.name})`,
+        actorId: params.actor?.userId ?? null,
+        actorRole: params.actor?.role ?? "supervisor",
+        actorLabel: params.actor?.fullName || params.actor?.username || params.actor?.role || "supervisor",
+        changeType: "STOCK_RESERVED",
+        quantityDelta: -params.quantity,
+        previousStock,
+        newStock: previousStock - params.quantity,
+        reason: params.reason,
+        referenceId: params.reference,
+      },
+    });
+    return { reserved: true, productName: sku.product.name, skuName: sku.name };
+  }
+
+  return { reserved: false, productName: sku.product.name, skuName: sku.name };
+}
+
+export async function releaseCatalogSkuStock(
+  tx: Prisma.TransactionClient,
+  params: {
+    skuId: string;
+    quantity: number;
+    reference: string;
+    reason: string;
+    actor?: AuthActor | null;
+  }
+): Promise<boolean> {
+  const sku = await tx.productSku.findUnique({
+    where: { id: params.skuId },
+    include: { product: { select: { name: true } } },
+  });
+  if (!sku || !sku.trackInventory || sku.stockQuantity === null) return false;
+
+  const previousStock = sku.stockQuantity;
+  const newStock = previousStock + params.quantity;
+  const nextReserved = Math.max(0, sku.reservedQuantity - params.quantity);
+  await tx.productSku.update({
+    where: { id: sku.id },
+    data: {
+      stockQuantity: { increment: params.quantity },
+      reservedQuantity: nextReserved,
+    },
+  });
+  await tx.inventoryMovement.create({
+    data: {
+      skuId: sku.id,
+      skuName: `${sku.product.name} (${sku.name})`,
+      actorId: params.actor?.userId ?? null,
+      actorRole: params.actor?.role ?? "system",
+      actorLabel: params.actor?.fullName || params.actor?.username || params.actor?.role || "system",
+      changeType: "RESERVATION_RELEASED",
+      quantityDelta: params.quantity,
+      previousStock,
+      newStock,
+      reason: params.reason,
+      referenceId: params.reference,
+    },
+  });
+  return true;
+}
+
+export async function reserveLunchItemStock(
+  tx: Prisma.TransactionClient,
+  params: { lunchMenuItemId: string; quantity: number }
+): Promise<boolean> {
+  const item = await tx.lunchMenuItem.findUnique({ where: { id: params.lunchMenuItemId } });
+  if (!item || item.stock === null) return false;
+
+  const updated = await tx.lunchMenuItem.updateMany({
+    where: { id: item.id, stock: { gte: params.quantity } },
+    data: { stock: { decrement: params.quantity } },
+  });
+  if (updated.count === 0) {
+    throw new Error(`${item.name} is sold out or has insufficient stock remaining.`);
+  }
+  if (item.stock - params.quantity <= 0) {
+    await tx.lunchMenuItem.update({
+      where: { id: item.id },
+      data: { isAvailable: false },
+    });
+  }
+  return true;
+}
+
+export async function releaseLunchItemStock(
+  tx: Prisma.TransactionClient,
+  params: { lunchMenuItemId: string; quantity: number }
+): Promise<boolean> {
+  const item = await tx.lunchMenuItem.findUnique({ where: { id: params.lunchMenuItemId } });
+  if (!item || item.stock === null) return false;
+
+  const nextStock = item.stock + params.quantity;
+  await tx.lunchMenuItem.update({
+    where: { id: item.id },
+    data: {
+      stock: { increment: params.quantity },
+      isAvailable: nextStock > 0 ? true : item.isAvailable,
+    },
+  });
+  return true;
+}
+
+export async function releaseAmendmentReplacements(
+  tx: Prisma.TransactionClient,
+  params: {
+    amendmentId: string;
+    orderReference: string;
+    reason: string;
+    actor?: AuthActor | null;
+  }
+): Promise<void> {
+  const items = await tx.orderAmendmentItem.findMany({
+    where: { amendmentId: params.amendmentId, replacementReserved: true },
+  });
+  for (const item of items) {
+    const claimed = await tx.orderAmendmentItem.updateMany({
+      where: { id: item.id, replacementReserved: true },
+      data: { replacementReserved: false },
+    });
+    if (claimed.count !== 1) continue;
+    const qty = item.replacementQuantity ?? 0;
+    if (qty <= 0) continue;
+
+    if (item.replacementItemType === "DAILY_LUNCH" && item.replacementLunchMenuItemId) {
+      await releaseLunchItemStock(tx, {
+        lunchMenuItemId: item.replacementLunchMenuItemId,
+        quantity: qty,
+      });
+    } else if (item.replacementSkuId) {
+      await releaseCatalogSkuStock(tx, {
+        skuId: item.replacementSkuId,
+        quantity: qty,
+        reference: params.orderReference,
+        reason: params.reason,
+        actor: params.actor,
+      });
+    }
+  }
+}

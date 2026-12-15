@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import CustomerAmendmentPanel, { type AmendmentRecord } from "@/components/CustomerAmendmentPanel";
 import { useCart } from "@/components/CartProvider";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
@@ -23,7 +24,9 @@ interface OrderRecord {
   status: string;
   totalGhs: number;
   paymentDeadline?: string;
+  amendmentDeadline?: string | null;
   whatsappAcknowledgedAt?: string | null;
+  amendments?: AmendmentRecord[];
   customerName?: string;
   customerPhone?: string;
   fulfillmentType?: string;
@@ -91,7 +94,14 @@ export default function CheckoutPage() {
   }, []);
 
   useEffect(() => {
-    if (!activeOrder || activeOrder.status !== "AWAITING_AVAILABILITY") return;
+    if (
+      !activeOrder ||
+      !["AWAITING_AVAILABILITY", "AMENDMENT_PENDING_CUSTOMER", "AMENDMENT_ACCEPTED"].includes(
+        activeOrder.status
+      )
+    ) {
+      return;
+    }
     const poll = setInterval(() => {
       refreshOrderStatus(activeOrder.reference);
     }, 8000);
@@ -409,7 +419,34 @@ export default function CheckoutPage() {
             </div>
           )}
 
-          {activeOrder && activeOrder.status !== "AWAITING_AVAILABILITY" && (() => {
+          {activeOrder &&
+            (activeOrder.status === "AMENDMENT_PENDING_CUSTOMER" ||
+              activeOrder.status === "AMENDMENT_ACCEPTED") && (
+              <div className="boxp hl">
+                <h3>Order {activeOrder.reference}</h3>
+                <p>
+                  Status:{" "}
+                  <span className="bd">
+                    {activeOrder.status.replaceAll("_", " ")}
+                  </span>
+                </p>
+                <CustomerAmendmentPanel
+                  orderReference={activeOrder.reference}
+                  orderStatus={activeOrder.status}
+                  amendmentDeadline={activeOrder.amendmentDeadline}
+                  amendments={activeOrder.amendments}
+                  onOrderUpdated={(updated) =>
+                    setActiveOrder((prev) => ({ ...(prev || {}), ...(updated as Partial<OrderRecord>) } as OrderRecord))
+                  }
+                />
+              </div>
+            )}
+
+          {activeOrder &&
+            !["AWAITING_AVAILABILITY", "AMENDMENT_PENDING_CUSTOMER", "AMENDMENT_ACCEPTED"].includes(
+              activeOrder.status
+            ) &&
+            (() => {
             const deadlineMs = activeOrder.paymentDeadline
               ? new Date(activeOrder.paymentDeadline).getTime()
               : null;

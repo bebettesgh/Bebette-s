@@ -12,6 +12,7 @@ import AdminInventoryPanel, {
   type InventorySkuEntry,
 } from "@/components/AdminInventoryPanel";
 import DailyLunchAdminPanel from "@/components/DailyLunchAdminPanel";
+import OrderAmendmentEditor from "@/components/OrderAmendmentEditor";
 
 interface AdminOrder {
   id: string;
@@ -27,18 +28,21 @@ interface AdminOrder {
   paymentDeadline?: string | null;
   availabilityReviewDeadline?: string | null;
   availabilityEscalatedAt?: string | null;
+  finalConfirmDeadline?: string | null;
+  finalConfirmEscalatedAt?: string | null;
   whatsappAcknowledgedAt?: string | null;
   inventoryStatus?: string;
   cancellationReason?: string | null;
-  items: { id: string; productName: string; skuName: string; quantity: number; unitPriceGhs: number }[];
+  items: { id: string; itemType?: string; productName: string; skuName: string; quantity: number; unitPriceGhs: number; customNotes?: string | null }[];
 }
 
 interface AdminProduct {
   id: string;
   name: string;
   isAvailable: boolean;
+  isCustomBuilder?: boolean;
   category: { name: string };
-  skus: { id: string; name: string; priceGhs: number }[];
+  skus: { id: string; name: string; priceGhs: number; isAvailable?: boolean }[];
 }
 
 interface AuditEntry {
@@ -554,12 +558,23 @@ export default function AdminDashboard() {
                     const deadlineMs = order.paymentDeadline ? new Date(order.paymentDeadline).getTime() : null;
                     const minsLeft = deadlineMs !== null ? Math.round((deadlineMs - Date.now()) / 60000) : null;
                     const isUnpaidStage = order.status === "PENDING_PAYMENT" || order.status === "PAYMENT_SUBMITTED";
-                    const canCancel = order.status === "AWAITING_AVAILABILITY" || isUnpaidStage || order.status === "CONFIRMED";
+                    const canCancel =
+                      order.status === "AWAITING_AVAILABILITY" ||
+                      order.status === "AMENDMENT_PENDING_CUSTOMER" ||
+                      order.status === "AMENDMENT_ACCEPTED" ||
+                      isUnpaidStage ||
+                      order.status === "CONFIRMED";
                     const reviewOverdue =
                       order.status === "AWAITING_AVAILABILITY" &&
                       (Boolean(order.availabilityEscalatedAt) ||
                         (order.availabilityReviewDeadline
                           ? new Date(order.availabilityReviewDeadline).getTime() < Date.now()
+                          : false));
+                    const finalConfirmOverdue =
+                      order.status === "AMENDMENT_ACCEPTED" &&
+                      (Boolean(order.finalConfirmEscalatedAt) ||
+                        (order.finalConfirmDeadline
+                          ? new Date(order.finalConfirmDeadline).getTime() < Date.now()
                           : false));
 
                     return (
@@ -580,6 +595,7 @@ export default function AdminDashboard() {
                               )
                             )}
                             {reviewOverdue && <span className="bd hot">REVIEW OVERDUE</span>}
+                            {finalConfirmOverdue && <span className="bd hot">FINAL CONFIRM OVERDUE</span>}
                             {isUnpaidStage && minsLeft !== null && (
                               <span className={minsLeft < 0 ? "bd hot" : "bd"}>
                                 {minsLeft < 0 ? `OVERDUE (${Math.abs(minsLeft)}m)` : `${minsLeft}m left`}
@@ -620,14 +636,42 @@ export default function AdminDashboard() {
                           ))}
                         </ul>
 
-                        {order.status === "AWAITING_AVAILABILITY" && (
+                        {(order.status === "AWAITING_AVAILABILITY" ||
+                          order.status === "AMENDMENT_PENDING_CUSTOMER") && (
+                          <OrderAmendmentEditor
+                            orderId={order.id}
+                            orderReference={order.reference}
+                            items={order.items}
+                            products={products}
+                            lunchItems={[]}
+                            onProposed={(updated, msg) => {
+                              setOrders((prev) =>
+                                prev.map((o) => (o.id === order.id ? (updated as unknown as AdminOrder) : o))
+                              );
+                              setOrderNotice(msg);
+                            }}
+                          />
+                        )}
+
+                        {(order.status === "AWAITING_AVAILABILITY" ||
+                          order.status === "AMENDMENT_ACCEPTED") && (
                           <div style={{ marginBottom: 10 }}>
                             <button
                               type="button"
                               className="btn"
-                              onClick={() => updateOrderStatus(order.id, "PENDING_PAYMENT", "Availability confirmed by administrator")}
+                              onClick={() =>
+                                updateOrderStatus(
+                                  order.id,
+                                  "PENDING_PAYMENT",
+                                  order.status === "AMENDMENT_ACCEPTED"
+                                    ? "Final order confirmed by administrator"
+                                    : "Availability confirmed by administrator"
+                                )
+                              }
                             >
-                              Confirm Availability (Start 30m Payment)
+                              {order.status === "AMENDMENT_ACCEPTED"
+                                ? "Confirm Final Order (Start 30m Payment)"
+                                : "Confirm Availability (Start 30m Payment)"}
                             </button>
                           </div>
                         )}

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import OrderAmendmentEditor from "@/components/OrderAmendmentEditor";
 
 interface OperationalOrder {
   id: string;
@@ -13,9 +14,12 @@ interface OperationalOrder {
   status: string;
   availabilityReviewDeadline?: string | null;
   availabilityEscalatedAt?: string | null;
+  finalConfirmDeadline?: string | null;
+  finalConfirmEscalatedAt?: string | null;
   whatsappAcknowledgedAt?: string | null;
   items: {
     id: string;
+    itemType?: string;
     productName: string;
     skuName: string;
     quantity: number;
@@ -27,7 +31,9 @@ interface OperationalProduct {
   id: string;
   name: string;
   isAvailable: boolean;
+  isCustomBuilder?: boolean;
   category: { name: string };
+  skus?: { id: string; name: string; isAvailable?: boolean }[];
 }
 
 interface LunchItem {
@@ -424,6 +430,13 @@ export default function SupervisorDashboard() {
                             <span className="bd hot">WHATSAPP NOT ACKNOWLEDGED</span>
                           )
                         )}
+                        {order.status === "AMENDMENT_ACCEPTED" &&
+                          (Boolean(order.finalConfirmEscalatedAt) ||
+                            (order.finalConfirmDeadline
+                              ? new Date(order.finalConfirmDeadline).getTime() < Date.now()
+                              : false)) && (
+                            <span className="bd hot">FINAL CONFIRM OVERDUE</span>
+                          )}
                         <span className="bd">{order.status}</span>
                       </div>
                     </div>
@@ -436,18 +449,49 @@ export default function SupervisorDashboard() {
                         </li>
                       ))}
                     </ul>
+                    {(order.status === "AWAITING_AVAILABILITY" ||
+                      order.status === "AMENDMENT_PENDING_CUSTOMER") && (
+                      <OrderAmendmentEditor
+                        orderId={order.id}
+                        orderReference={order.reference}
+                        items={order.items}
+                        products={products}
+                        lunchItems={lunchItems}
+                        onProposed={(updated, msg) => {
+                          setOrders((prev) =>
+                            prev.map((o) => (o.id === order.id ? (updated as unknown as OperationalOrder) : o))
+                          );
+                          setFeedback(msg);
+                        }}
+                      />
+                    )}
                     <div className="chips">
-                      {order.status === "AWAITING_AVAILABILITY" && (
+                      {(order.status === "AWAITING_AVAILABILITY" ||
+                        order.status === "AMENDMENT_ACCEPTED") && (
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() =>
+                            advanceOrder(
+                              order.id,
+                              "PENDING_PAYMENT",
+                              order.status === "AMENDMENT_ACCEPTED"
+                                ? "Final order confirmed by supervisor"
+                                : "Availability confirmed by supervisor"
+                            )
+                          }
+                        >
+                          {order.status === "AMENDMENT_ACCEPTED"
+                            ? "Confirm Final Order (30m Payment)"
+                            : "Confirm Availability (30m Payment)"}
+                        </button>
+                      )}
+                      {(order.status === "AWAITING_AVAILABILITY" ||
+                        order.status === "AMENDMENT_PENDING_CUSTOMER" ||
+                        order.status === "AMENDMENT_ACCEPTED") && (
                         <>
-                          <button
-                            type="button"
-                            className="btn"
-                            onClick={() => advanceOrder(order.id, "PENDING_PAYMENT", "Availability confirmed by supervisor")}
-                          >
-                            Confirm Availability (30m Payment)
-                          </button>
                           <input
-                            placeholder="Reason if unavailable"
+                            placeholder="Reason if cancelling"
                             value={rejectReasons[order.id] ?? ""}
                             onChange={(e) => setRejectReasons((p) => ({ ...p, [order.id]: e.target.value }))}
                             style={{ maxWidth: 210 }}

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import CustomerAmendmentPanel, { type AmendmentRecord } from "@/components/CustomerAmendmentPanel";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
 import {
@@ -16,9 +17,11 @@ interface TrackedOrder {
   totalGhs: number;
   fulfillmentType: string;
   paymentDeadline?: string | null;
+  amendmentDeadline?: string | null;
   paymentMethod?: string | null;
   paymentProofUrl?: string | null;
   hasPaymentScreenshot?: boolean;
+  amendments?: AmendmentRecord[];
   trackingEvents?: { status: string; note: string; createdAt?: string }[];
 }
 
@@ -82,7 +85,14 @@ function TrackLookupContent() {
   }, []);
 
   useEffect(() => {
-    if (!order || order.status !== "AWAITING_AVAILABILITY") return;
+    if (
+      !order ||
+      !["AWAITING_AVAILABILITY", "AMENDMENT_PENDING_CUSTOMER", "AMENDMENT_ACCEPTED"].includes(
+        order.status
+      )
+    ) {
+      return;
+    }
     const poll = setInterval(() => {
       refreshOrderStatus(order.reference);
     }, 8000);
@@ -213,6 +223,17 @@ function TrackLookupContent() {
                     Bebette’s is confirming item availability before issuing payment instructions and starting your 30-minute payment window.
                   </p>
                 </div>
+              )}
+
+              {(order.status === "AMENDMENT_PENDING_CUSTOMER" ||
+                order.status === "AMENDMENT_ACCEPTED") && (
+                <CustomerAmendmentPanel
+                  orderReference={order.reference}
+                  orderStatus={order.status}
+                  amendmentDeadline={order.amendmentDeadline}
+                  amendments={order.amendments}
+                  onOrderUpdated={(updated) => setOrder(updated as unknown as TrackedOrder)}
+                />
               )}
 
               {order.status === "PENDING_PAYMENT" && (() => {

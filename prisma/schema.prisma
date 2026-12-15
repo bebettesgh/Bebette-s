@@ -104,6 +104,10 @@ model Order {
   availabilityReviewDeadline DateTime?       @map("availability_review_deadline")
   availabilityConfirmedAt    DateTime?       @map("availability_confirmed_at")
   availabilityEscalatedAt    DateTime?       @map("availability_escalated_at")
+  originalTotalGhs           Int?            @map("original_total_ghs")
+  amendmentDeadline          DateTime?       @map("amendment_deadline")
+  finalConfirmDeadline       DateTime?       @map("final_confirm_deadline")
+  finalConfirmEscalatedAt    DateTime?       @map("final_confirm_escalated_at")
   whatsappAcknowledgedAt     DateTime?       @map("whatsapp_acknowledged_at")
   paymentProofUrl            String?
   paymentScreenshotPath      String?         @map("payment_screenshot_path")
@@ -118,6 +122,7 @@ model Order {
   cancelledAt        DateTime?       @map("cancelled_at")
   cancellationReason String?         @map("cancellation_reason")
   items              OrderItem[]
+  amendments         OrderAmendment[]
   trackingEvents  TrackingEvent[]
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
@@ -137,6 +142,56 @@ model OrderItem {
   unitPriceGhs    Int
   quantity        Int
   customNotes     String?
+}
+
+model OrderAmendment {
+  id                 String               @id @default(cuid())
+  orderId            String               @map("order_id")
+  order              Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  revisionNumber     Int                  @map("revision_number")
+  status             String               @default("PENDING_CUSTOMER") // PENDING_CUSTOMER | ACCEPTED | RE_AMENDMENT_REQUESTED | CANCELLED | EXPIRED | SUPERSEDED
+  proposedByActorId  String?              @map("proposed_by_actor_id")
+  proposedByRole     String               @map("proposed_by_role")
+  proposedByLabel    String?              @map("proposed_by_label")
+  previousTotalGhs   Int                  @map("previous_total_ghs")
+  proposedTotalGhs   Int                  @map("proposed_total_ghs")
+  supervisorNote     String?              @map("supervisor_note")
+  customerNote       String?              @map("customer_note")
+  createdAt          DateTime             @default(now()) @map("created_at")
+  respondedAt        DateTime?            @map("responded_at")
+  items              OrderAmendmentItem[]
+
+  @@unique([orderId, revisionNumber])
+  @@index([orderId, status])
+  @@map("order_amendment")
+}
+
+model OrderAmendmentItem {
+  id                        String         @id @default(cuid())
+  amendmentId               String         @map("amendment_id")
+  amendment                 OrderAmendment @relation(fields: [amendmentId], references: [id], onDelete: Cascade)
+  originalOrderItemId       String?        @map("original_order_item_id")
+  action                    String         // "KEEP" | "REMOVE" | "SUBSTITUTE"
+  originalItemType          String         @default("CATALOG") @map("original_item_type")
+  originalSkuId             String?        @map("original_sku_id")
+  originalLunchMenuItemId   String?        @map("original_lunch_menu_item_id")
+  originalProductName       String         @map("original_product_name")
+  originalSkuName           String         @map("original_sku_name")
+  originalUnitPriceGhs      Int            @map("original_unit_price_ghs")
+  originalQuantity          Int            @map("original_quantity")
+  originalCustomNotes       String?        @map("original_custom_notes")
+  replacementItemType       String?        @map("replacement_item_type")
+  replacementSkuId          String?        @map("replacement_sku_id")
+  replacementLunchMenuItemId String?       @map("replacement_lunch_menu_item_id")
+  replacementProductName    String?        @map("replacement_product_name")
+  replacementSkuName        String?        @map("replacement_sku_name")
+  replacementUnitPriceGhs   Int?           @map("replacement_unit_price_ghs")
+  replacementQuantity       Int?           @map("replacement_quantity")
+  replacementCustomNotes    String?        @map("replacement_custom_notes")
+  replacementReserved       Boolean        @default(false) @map("replacement_reserved")
+
+  @@index([amendmentId])
+  @@map("order_amendment_item")
 }
 
 model TrackingEvent {

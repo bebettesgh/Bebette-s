@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { releaseOrderReservation } from "@/lib/orderInventory";
+import {
+  releaseAmendmentReplacements,
+  releaseCatalogSkuStock,
+  releaseLunchItemStock,
+  releaseOrderReservation,
+} from "@/lib/orderInventory";
 import {
   deletePrivatePaymentScreenshot,
   isPrivateBlobConfigured,
@@ -36,6 +41,10 @@ export async function GET(
       where: { reference: normalizedRef },
       include: {
         items: true,
+        amendments: {
+          include: { items: true },
+          orderBy: { revisionNumber: "desc" },
+        },
         trackingEvents: { orderBy: { createdAt: "asc" } },
       },
     });
@@ -45,6 +54,60 @@ export async function GET(
     }
 
     if (
+      order.status === "AMENDMENT_PENDING_CUSTOMER" &&
+      order.amendmentDeadline &&
+      new Date() > order.amendmentDeadline
+    ) {
+      const now = new Date();
+      await prisma.$transaction(async (tx) => {
+        const openAmendments = await tx.orderAmendment.findMany({
+          where: { orderId: order!.id, status: "PENDING_CUSTOMER" },
+          select: { id: true },
+        });
+        for (const am of openAmendments) {
+          await releaseAmendmentReplacements(tx, {
+            amendmentId: am.id,
+            orderReference: order!.reference,
+            reason: `Amendment review expired for Order ${order!.reference}`,
+          });
+          await tx.orderAmendment.updateMany({
+            where: { id: am.id, status: "PENDING_CUSTOMER" },
+            data: { status: "EXPIRED", respondedAt: now },
+          });
+        }
+
+        const released = await releaseOrderReservation(tx, {
+          orderId: order!.id,
+          targetStatus: "EXPIRED",
+          eligibleStatuses: ["AMENDMENT_PENDING_CUSTOMER"],
+          reason: "Customer amendment review window expired",
+        });
+        if (released.transitioned) {
+          await tx.trackingEvent.create({
+            data: {
+              orderId: order!.id,
+              status: "EXPIRED",
+              note: "Revised order offer expired before customer response — order cancelled and items released.",
+            },
+          });
+        }
+      });
+
+      order = await prisma.order.findUnique({
+        where: { reference: normalizedRef },
+        include: {
+          items: true,
+          amendments: {
+            include: { items: true },
+            orderBy: { revisionNumber: "desc" },
+          },
+          trackingEvents: { orderBy: { createdAt: "asc" } },
+        },
+      });
+    }
+
+    if (
+      order &&
       order.status === "PENDING_PAYMENT" &&
       order.paymentDeadline &&
       new Date() > order.paymentDeadline
@@ -71,6 +134,10 @@ export async function GET(
         where: { reference: normalizedRef },
         include: {
           items: true,
+          amendments: {
+            include: { items: true },
+            orderBy: { revisionNumber: "desc" },
+          },
           trackingEvents: { orderBy: { createdAt: "asc" } },
         },
       });
@@ -161,6 +228,311 @@ export async function PATCH(
       });
 
       return NextResponse.json({ order: ackResult ? sanitizeCustomerOrder(ackResult) : null });
+    }
+
+    if (action === "RESPOND_AMENDMENT") {
+      const amendmentId = typeof body.amendmentId === "string" ? body.amendmentId.trim() : "";
+      const revisionNumber = Number(body.revisionNumber);
+      const decision = typeof body.decision === "string" ? body.decision.trim().toUpperCase() : "";
+      const customerNote =
+        typeof body.customerNote === "string" && body.customerNote.trim()
+          ? body.customerNote.trim().slice(0, 500)
+          : null;
+
+      if (
+        !amendmentId ||
+        !Number.isInteger(revisionNumber) ||
+        !["ACCEPT", "REQUEST_RE_AMENDMENT", "CANCEL"].includes(decision)
+      ) {
+        return NextResponse.json(
+          { error: "Valid amendmentId, revisionNumber, and decision are required." },
+          { status: 400 }
+        );
+      }
+
+      const finalConfirmMinutes = Math.max(
+        15,
+        Math.round(Number(process.env.ORDER_FINAL_CONFIRM_MINUTES) || 60)
+      );
+
+      const respondResult = await prisma.$transaction(async (tx) => {
+        const existing = await tx.order.findUnique({
+          where: { reference: normalizedRef },
+          include: {
+            items: {
+              include: {
+                sku: { select: { trackInventory: true } },
+                lunchMenuItem: { select: { stock: true } },
+              },
+            },
+          },
+        });
+        if (!existing) {
+          throw new PaymentSubmissionError("Order not found.", 404);
+        }
+        if (existing.status !== "AMENDMENT_PENDING_CUSTOMER") {
+          throw new PaymentSubmissionError(
+            "This order is no longer awaiting a customer amendment decision.",
+            409
+          );
+        }
+
+        const now = new Date();
+        if (existing.amendmentDeadline && now > existing.amendmentDeadline) {
+          const openAmendments = await tx.orderAmendment.findMany({
+            where: { orderId: existing.id, status: "PENDING_CUSTOMER" },
+            select: { id: true },
+          });
+          for (const am of openAmendments) {
+            await releaseAmendmentReplacements(tx, {
+              amendmentId: am.id,
+              orderReference: existing.reference,
+              reason: `Amendment review expired for Order ${existing.reference}`,
+            });
+            await tx.orderAmendment.updateMany({
+              where: { id: am.id, status: "PENDING_CUSTOMER" },
+              data: { status: "EXPIRED", respondedAt: now },
+            });
+          }
+          await releaseOrderReservation(tx, {
+            orderId: existing.id,
+            targetStatus: "EXPIRED",
+            eligibleStatuses: ["AMENDMENT_PENDING_CUSTOMER"],
+            reason: "Customer amendment review window expired",
+          });
+          await tx.trackingEvent.create({
+            data: {
+              orderId: existing.id,
+              status: "EXPIRED",
+              note: "Revised order offer expired before customer response — order cancelled and items released.",
+            },
+          });
+          throw new PaymentSubmissionError(
+            "The amendment review window has expired and the order was cancelled.",
+            400
+          );
+        }
+
+        const nextAmendmentStatus =
+          decision === "ACCEPT"
+            ? "ACCEPTED"
+            : decision === "REQUEST_RE_AMENDMENT"
+              ? "RE_AMENDMENT_REQUESTED"
+              : "CANCELLED";
+
+        const claimedAmendment = await tx.orderAmendment.updateMany({
+          where: {
+            id: amendmentId,
+            orderId: existing.id,
+            revisionNumber,
+            status: "PENDING_CUSTOMER",
+          },
+          data: {
+            status: nextAmendmentStatus,
+            respondedAt: now,
+            customerNote,
+          },
+        });
+        if (claimedAmendment.count !== 1) {
+          throw new PaymentSubmissionError(
+            "This amendment revision is no longer active. Please refresh and check the latest revision.",
+            409
+          );
+        }
+
+        const amendment = await tx.orderAmendment.findUnique({
+          where: { id: amendmentId },
+          include: { items: true },
+        });
+        if (!amendment) {
+          throw new PaymentSubmissionError("Amendment revision not found.", 404);
+        }
+
+        if (decision === "CANCEL") {
+          await releaseAmendmentReplacements(tx, {
+            amendmentId: amendment.id,
+            orderReference: existing.reference,
+            reason: customerNote || `Customer cancelled Order ${existing.reference} during amendment review`,
+          });
+          const released = await releaseOrderReservation(tx, {
+            orderId: existing.id,
+            targetStatus: "CANCELLED",
+            eligibleStatuses: ["AMENDMENT_PENDING_CUSTOMER"],
+            reason: customerNote || "Customer cancelled order during amendment review",
+          });
+          if (!released.transitioned) {
+            throw new PaymentSubmissionError(
+              "Order status changed concurrently. Please refresh.",
+              409
+            );
+          }
+          await tx.trackingEvent.create({
+            data: {
+              orderId: existing.id,
+              status: "CANCELLED",
+              note: customerNote
+                ? `Customer declined revised order (${customerNote}). Items released.`
+                : "Customer declined revised order — order cancelled and items released.",
+            },
+          });
+        } else if (decision === "REQUEST_RE_AMENDMENT") {
+          await releaseAmendmentReplacements(tx, {
+            amendmentId: amendment.id,
+            orderReference: existing.reference,
+            reason: `Customer requested another amendment for Order ${existing.reference}`,
+          });
+          const claimedOrder = await tx.order.updateMany({
+            where: { id: existing.id, status: "AMENDMENT_PENDING_CUSTOMER" },
+            data: {
+              status: "AWAITING_AVAILABILITY",
+              amendmentDeadline: null,
+              availabilityEscalatedAt: null,
+            },
+          });
+          if (claimedOrder.count !== 1) {
+            throw new PaymentSubmissionError(
+              "Order status changed concurrently. Please refresh.",
+              409
+            );
+          }
+          await tx.trackingEvent.create({
+            data: {
+              orderId: existing.id,
+              status: "AWAITING_AVAILABILITY",
+              note: customerNote
+                ? `Customer requested another amendment: ${customerNote}`
+                : "Customer requested another amendment from Bebette's.",
+            },
+          });
+        } else {
+          // ACCEPT: atomically claim Order first so no duplicate acceptance can occur
+          const finalConfirmDeadline = new Date(now.getTime() + finalConfirmMinutes * 60 * 1000);
+          const claimedOrder = await tx.order.updateMany({
+            where: { id: existing.id, status: "AMENDMENT_PENDING_CUSTOMER" },
+            data: {
+              status: "AMENDMENT_ACCEPTED",
+              originalTotalGhs: existing.originalTotalGhs ?? existing.totalGhs,
+              totalGhs: amendment.proposedTotalGhs,
+              amendmentDeadline: null,
+              finalConfirmDeadline,
+              finalConfirmEscalatedAt: null,
+            },
+          });
+          if (claimedOrder.count !== 1) {
+            throw new PaymentSubmissionError(
+              "Order status changed concurrently. Please refresh.",
+              409
+            );
+          }
+
+          const origItemById = new Map(existing.items.map((it) => [it.id, it]));
+          for (const amItem of amendment.items) {
+            const origItem = amItem.originalOrderItemId
+              ? origItemById.get(amItem.originalOrderItemId)
+              : undefined;
+
+            if (amItem.action === "REMOVE" && origItem) {
+              if (existing.inventoryStatus === "RESERVED") {
+                if (origItem.itemType === "DAILY_LUNCH" && origItem.lunchMenuItemId) {
+                  await releaseLunchItemStock(tx, {
+                    lunchMenuItemId: origItem.lunchMenuItemId,
+                    quantity: origItem.quantity,
+                  });
+                } else if (origItem.skuId) {
+                  await releaseCatalogSkuStock(tx, {
+                    skuId: origItem.skuId,
+                    quantity: origItem.quantity,
+                    reference: existing.reference,
+                    reason: `Removed by accepted amendment rev ${amendment.revisionNumber} on Order ${existing.reference}`,
+                  });
+                }
+              }
+              await tx.orderItem.delete({ where: { id: origItem.id } });
+            } else if (amItem.action === "SUBSTITUTE" && origItem) {
+              if (existing.inventoryStatus === "RESERVED") {
+                if (origItem.itemType === "DAILY_LUNCH" && origItem.lunchMenuItemId) {
+                  await releaseLunchItemStock(tx, {
+                    lunchMenuItemId: origItem.lunchMenuItemId,
+                    quantity: origItem.quantity,
+                  });
+                } else if (origItem.skuId) {
+                  await releaseCatalogSkuStock(tx, {
+                    skuId: origItem.skuId,
+                    quantity: origItem.quantity,
+                    reference: existing.reference,
+                    reason: `Substituted by accepted amendment rev ${amendment.revisionNumber} on Order ${existing.reference}`,
+                  });
+                }
+              }
+              await tx.orderItem.update({
+                where: { id: origItem.id },
+                data: {
+                  itemType: amItem.replacementItemType || "CATALOG",
+                  skuId: amItem.replacementSkuId,
+                  lunchMenuItemId: amItem.replacementLunchMenuItemId,
+                  productName: amItem.replacementProductName || origItem.productName,
+                  skuName: amItem.replacementSkuName || origItem.skuName,
+                  unitPriceGhs: amItem.replacementUnitPriceGhs ?? origItem.unitPriceGhs,
+                  quantity: amItem.replacementQuantity ?? origItem.quantity,
+                  customNotes: amItem.replacementCustomNotes ?? null,
+                },
+              });
+              if (amItem.replacementReserved) {
+                await tx.orderAmendmentItem.update({
+                  where: { id: amItem.id },
+                  data: { replacementReserved: false },
+                });
+              }
+            }
+          }
+
+          const finalItems = await tx.orderItem.findMany({
+            where: { orderId: existing.id },
+            include: {
+              sku: { select: { trackInventory: true } },
+              lunchMenuItem: { select: { stock: true } },
+            },
+          });
+          const hasAnyLunch = finalItems.some((i) => i.itemType === "DAILY_LUNCH");
+          const hasAnyCatalog = finalItems.some((i) => i.itemType !== "DAILY_LUNCH");
+          const nextOrderType =
+            hasAnyLunch && hasAnyCatalog ? "MIXED" : hasAnyLunch ? "DAILY_LUNCH" : "STANDARD";
+          const hasAnyReserved = finalItems.some(
+            (i) => Boolean(i.sku?.trackInventory) || i.lunchMenuItem?.stock != null
+          );
+          await tx.order.update({
+            where: { id: existing.id },
+            data: {
+              orderType: nextOrderType,
+              inventoryStatus: hasAnyReserved ? "RESERVED" : "NONE",
+            },
+          });
+
+          await tx.trackingEvent.create({
+            data: {
+              orderId: existing.id,
+              status: "AMENDMENT_ACCEPTED",
+              note: `Customer accepted revised order (Rev ${amendment.revisionNumber}, GHS ${amendment.proposedTotalGhs}). Awaiting final confirmation.`,
+            },
+          });
+        }
+
+        return tx.order.findUnique({
+          where: { id: existing.id },
+          include: {
+            items: true,
+            amendments: {
+              include: { items: true },
+              orderBy: { revisionNumber: "desc" },
+            },
+            trackingEvents: { orderBy: { createdAt: "asc" } },
+          },
+        });
+      });
+
+      return NextResponse.json({
+        order: respondResult ? sanitizeCustomerOrder(respondResult) : null,
+      });
     }
 
     const paymentMethod =
