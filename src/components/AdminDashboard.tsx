@@ -23,9 +23,11 @@ interface AdminOrder {
   totalGhs: number;
   paymentMethod: string | null;
   paymentProofUrl: string | null;
+  hasPaymentScreenshot?: boolean;
   paymentDeadline?: string | null;
   availabilityReviewDeadline?: string | null;
   availabilityEscalatedAt?: string | null;
+  whatsappAcknowledgedAt?: string | null;
   inventoryStatus?: string;
   cancellationReason?: string | null;
   items: { id: string; productName: string; skuName: string; quantity: number; unitPriceGhs: number }[];
@@ -568,6 +570,15 @@ export default function AdminDashboard() {
                             {order.inventoryStatus && order.inventoryStatus !== "NONE" && (
                               <span className="bd">Stock: {order.inventoryStatus}</span>
                             )}
+                            {order.status === "AWAITING_AVAILABILITY" && (
+                              order.whatsappAcknowledgedAt ? (
+                                <span className="bd ok">
+                                  WHATSAPP REPORTED ({new Date(order.whatsappAcknowledgedAt).toLocaleTimeString()})
+                                </span>
+                              ) : (
+                                <span className="bd hot">WHATSAPP NOT ACKNOWLEDGED</span>
+                              )
+                            )}
                             {reviewOverdue && <span className="bd hot">REVIEW OVERDUE</span>}
                             {isUnpaidStage && minsLeft !== null && (
                               <span className={minsLeft < 0 ? "bd hot" : "bd"}>
@@ -584,6 +595,18 @@ export default function AdminDashboard() {
                           {order.paymentMethod ? ` • Proof: ${order.paymentMethod} (${order.paymentProofUrl || "uploaded"})` : ""}
                           {order.paymentDeadline && isUnpaidStage ? ` • Deadline: ${new Date(order.paymentDeadline).toLocaleTimeString()}` : ""}
                         </p>
+                        {order.hasPaymentScreenshot && (
+                          <p style={{ marginTop: 0, marginBottom: 8 }}>
+                            <a
+                              href={`/api/admin/orders/${encodeURIComponent(order.id)}/screenshot`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="chip"
+                            >
+                              View Payment Screenshot
+                            </a>
+                          </p>
+                        )}
                         {order.cancellationReason && (
                           <p className="note" style={{ color: "var(--redk)" }}>
                             Reason: {order.cancellationReason}

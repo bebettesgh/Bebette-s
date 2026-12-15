@@ -104,7 +104,9 @@ model Order {
   availabilityReviewDeadline DateTime?       @map("availability_review_deadline")
   availabilityConfirmedAt    DateTime?       @map("availability_confirmed_at")
   availabilityEscalatedAt    DateTime?       @map("availability_escalated_at")
+  whatsappAcknowledgedAt     DateTime?       @map("whatsapp_acknowledged_at")
   paymentProofUrl            String?
+  paymentScreenshotPath      String?         @map("payment_screenshot_path")
   paymentMethod   String?
   orderType          String          @default("STANDARD") // "STANDARD" | "DAILY_LUNCH" | "MIXED"
   lunchMenuDate      String?

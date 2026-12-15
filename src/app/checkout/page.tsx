@@ -5,6 +5,10 @@ import { useCallback, useEffect, useState } from "react";
 import { useCart } from "@/components/CartProvider";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
+import {
+  buildWhatsAppPaymentNotifyHref,
+  validateClientScreenshotFile,
+} from "@/lib/whatsappNotify";
 
 interface OrderSnapshotItem {
   productName: string;
@@ -19,6 +23,7 @@ interface OrderRecord {
   status: string;
   totalGhs: number;
   paymentDeadline?: string;
+  whatsappAcknowledgedAt?: string | null;
   customerName?: string;
   customerPhone?: string;
   fulfillmentType?: string;
@@ -26,6 +31,7 @@ interface OrderRecord {
   notes?: string | null;
   paymentMethod?: string | null;
   paymentProofUrl?: string | null;
+  hasPaymentScreenshot?: boolean;
   items?: OrderSnapshotItem[];
 }
 
@@ -68,6 +74,9 @@ export default function CheckoutPage() {
   const [activeOrder, setActiveOrder] = useState<OrderRecord | null>(null);
   const [paymentMethod, setPaymentMethod] = useState("MTN Mobile Money");
   const [paymentProof, setPaymentProof] = useState("");
+  const [screenshotFile, setScreenshotFile] = useState<File | null>(null);
+  const [submittingProof, setSubmittingProof] = useState(false);
+  const [ackLoading, setAckLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -137,30 +146,81 @@ export default function CheckoutPage() {
     );
   }
 
+  async function acknowledgeWhatsapp() {
+    if (!activeOrder || activeOrder.whatsappAcknowledgedAt) return;
+    setAckLoading(true);
+    setErrorMsg("");
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(activeOrder.reference)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "ACKNOWLEDGE_WHATSAPP" }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(data.error || "Could not record WhatsApp acknowledgement.");
+        return;
+      }
+      if (data.order) {
+        setActiveOrder((prev) => (prev ? { ...prev, ...data.order } : data.order));
+      }
+      setMessage("WhatsApp send reported. Our team will confirm availability shortly.");
+    } catch {
+      setErrorMsg("Could not record WhatsApp acknowledgement.");
+    } finally {
+      setAckLoading(false);
+    }
+  }
+
   async function submitProof(e: React.FormEvent) {
     e.preventDefault();
     if (!activeOrder) return;
-    const res = await fetch(`/api/orders/${activeOrder.reference}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        paymentMethod,
-        paymentProofUrl: paymentProof || "uploaded-proof",
-      }),
-    });
-    const data = await res.json();
-    if (res.ok && data.order) {
-      setActiveOrder((prev) => ({
-        ...(prev || {}),
-        ...data.order,
-        items: data.order.items ?? prev?.items,
-        customerName: data.order.customerName ?? prev?.customerName,
-        customerPhone: data.order.customerPhone ?? prev?.customerPhone,
-        fulfillmentType: data.order.fulfillmentType ?? prev?.fulfillmentType,
-        deliveryAddress: data.order.deliveryAddress ?? prev?.deliveryAddress,
-        notes: data.order.notes ?? prev?.notes,
-      }));
-      setMessage("Payment proof submitted! You can also send your order summary directly to WhatsApp.");
+    setErrorMsg("");
+    setMessage("");
+
+    const fileError = validateClientScreenshotFile(screenshotFile);
+    if (fileError) {
+      setErrorMsg(fileError);
+      return;
+    }
+
+    setSubmittingProof(true);
+    try {
+      const formData = new FormData();
+      formData.append("paymentMethod", paymentMethod);
+      formData.append("paymentProofUrl", paymentProof.trim());
+      if (screenshotFile) {
+        formData.append("screenshot", screenshotFile);
+      }
+
+      const res = await fetch(`/api/orders/${encodeURIComponent(activeOrder.reference)}`, {
+        method: "PATCH",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(data.error || "Could not submit payment proof.");
+        await refreshOrderStatus(activeOrder.reference);
+        return;
+      }
+      if (data.order) {
+        setActiveOrder((prev) => ({
+          ...(prev || {}),
+          ...data.order,
+          items: data.order.items ?? prev?.items,
+          customerName: data.order.customerName ?? prev?.customerName,
+          customerPhone: data.order.customerPhone ?? prev?.customerPhone,
+          fulfillmentType: data.order.fulfillmentType ?? prev?.fulfillmentType,
+          deliveryAddress: data.order.deliveryAddress ?? prev?.deliveryAddress,
+          notes: data.order.notes ?? prev?.notes,
+        }));
+      }
+      setScreenshotFile(null);
+      setMessage("Payment proof submitted! Awaiting administrator verification.");
+    } catch {
+      setErrorMsg("Could not submit payment proof.");
+    } finally {
+      setSubmittingProof(false);
     }
   }
 
@@ -303,14 +363,30 @@ export default function CheckoutPage() {
                 <p style={{ marginTop: 0, marginBottom: 10, fontWeight: 600 }}>
                   Step 1: Send your order to Bebette&apos;s WhatsApp so our team can review and confirm availability.
                 </p>
-                <a
-                  href={buildWhatsAppOrderHref(activeOrder)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn"
-                >
-                  Send Order to Bebette&apos;s WhatsApp
-                </a>
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+                  <a
+                    href={buildWhatsAppOrderHref(activeOrder)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn"
+                  >
+                    Send Order to Bebette&apos;s WhatsApp
+                  </a>
+                  {!activeOrder.whatsappAcknowledgedAt ? (
+                    <button
+                      type="button"
+                      className="btn champagne"
+                      disabled={ackLoading}
+                      onClick={acknowledgeWhatsapp}
+                    >
+                      {ackLoading ? "Recording..." : "I've sent my WhatsApp order."}
+                    </button>
+                  ) : (
+                    <span className="bd ok">
+                      WHATSAPP REPORTED · {new Date(activeOrder.whatsappAcknowledgedAt).toLocaleTimeString()}
+                    </span>
+                  )}
+                </div>
               </div>
               <p>
                 Status: <span className="bd">AWAITING AVAILABILITY</span>
@@ -391,11 +467,56 @@ export default function CheckoutPage() {
                   value={paymentProof}
                   onChange={(e) => setPaymentProof(e.target.value)}
                   placeholder="Paste MoMo transaction ID or reference"
+                  disabled={!canSubmitProof || submittingProof}
                 />
               </div>
+              <div className="f">
+                <label htmlFor="pay-screenshot">Payment Screenshot (Optional — JPEG, PNG, or WebP, max 500 KB)</label>
+                <input
+                  id="pay-screenshot"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={!canSubmitProof || submittingProof}
+                  onChange={(e) => {
+                    const selected = e.target.files?.[0] ?? null;
+                    const err = validateClientScreenshotFile(selected);
+                    if (err) {
+                      setErrorMsg(err);
+                      setScreenshotFile(null);
+                      e.target.value = "";
+                      return;
+                    }
+                    setErrorMsg("");
+                    setScreenshotFile(selected);
+                  }}
+                />
+                {screenshotFile && (
+                  <p className="note" style={{ marginTop: 4, marginBottom: 0 }}>
+                    Selected: {screenshotFile.name} ({Math.ceil(screenshotFile.size / 1024)} KB)
+                  </p>
+                )}
+              </div>
+              {activeOrder.status === "PAYMENT_SUBMITTED" && (
+                <div className="boxp" style={{ marginBottom: 14 }}>
+                  <strong>Payment proof submitted — awaiting administrator verification</strong>
+                  <p className="note" style={{ marginTop: 4, marginBottom: 8 }}>
+                    Method: {activeOrder.paymentMethod || "Mobile Money"} • Transaction ID:{" "}
+                    <strong>{activeOrder.paymentProofUrl || "Recorded"}</strong>
+                    {activeOrder.hasPaymentScreenshot ? " • Payment screenshot attached" : ""}
+                  </p>
+                  <a
+                    href={buildWhatsAppPaymentNotifyHref(activeOrder)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn champagne"
+                  >
+                    Notify Bebette&apos;s on WhatsApp
+                  </a>
+                </div>
+              )}
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                <button type="submit" className="btn" disabled={!canSubmitProof}>
-                  Submit Payment Proof
+                <button type="submit" className="btn" disabled={!canSubmitProof || submittingProof}>
+                  {submittingProof ? "Submitting..." : "Submit Payment Proof"}
                 </button>
                 <a
                   href={buildWhatsAppOrderHref(activeOrder)}

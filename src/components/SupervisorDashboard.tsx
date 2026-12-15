@@ -13,6 +13,7 @@ interface OperationalOrder {
   status: string;
   availabilityReviewDeadline?: string | null;
   availabilityEscalatedAt?: string | null;
+  whatsappAcknowledgedAt?: string | null;
   items: {
     id: string;
     productName: string;
@@ -413,7 +414,18 @@ export default function SupervisorDashboard() {
                   <div key={order.id} className="boxp">
                     <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
                       <strong>{order.reference} — {order.customerName} ({order.fulfillmentType})</strong>
-                      <span className="bd">{order.status}</span>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        {order.status === "AWAITING_AVAILABILITY" && (
+                          order.whatsappAcknowledgedAt ? (
+                            <span className="bd ok">
+                              WHATSAPP REPORTED ({new Date(order.whatsappAcknowledgedAt).toLocaleTimeString()})
+                            </span>
+                          ) : (
+                            <span className="bd hot">WHATSAPP NOT ACKNOWLEDGED</span>
+                          )
+                        )}
+                        <span className="bd">{order.status}</span>
+                      </div>
                     </div>
                     {order.notes && <p className="note">Notes: {order.notes}</p>}
                     <ul style={{ paddingLeft: 18, margin: "8px 0" }}>

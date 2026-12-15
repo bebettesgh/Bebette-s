@@ -5,6 +5,10 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
+import {
+  buildWhatsAppPaymentNotifyHref,
+  validateClientScreenshotFile,
+} from "@/lib/whatsappNotify";
 
 interface TrackedOrder {
   reference: string;
@@ -14,6 +18,7 @@ interface TrackedOrder {
   paymentDeadline?: string | null;
   paymentMethod?: string | null;
   paymentProofUrl?: string | null;
+  hasPaymentScreenshot?: boolean;
   trackingEvents?: { status: string; note: string; createdAt?: string }[];
 }
 
@@ -51,6 +56,7 @@ function TrackLookupContent() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [paymentMethod, setPaymentMethod] = useState("MTN Mobile Money");
   const [paymentProof, setPaymentProof] = useState("");
+  const [screenshotFile, setScreenshotFile] = useState<File | null>(null);
   const [submittingProof, setSubmittingProof] = useState(false);
   const [proofMessage, setProofMessage] = useState("");
   const [proofError, setProofError] = useState("");
@@ -108,17 +114,27 @@ function TrackLookupContent() {
   async function submitProof(e: React.FormEvent) {
     e.preventDefault();
     if (!order) return;
-    setSubmittingProof(true);
     setProofMessage("");
     setProofError("");
+
+    const fileError = validateClientScreenshotFile(screenshotFile);
+    if (fileError) {
+      setProofError(fileError);
+      return;
+    }
+
+    setSubmittingProof(true);
     try {
+      const formData = new FormData();
+      formData.append("paymentMethod", paymentMethod);
+      formData.append("paymentProofUrl", paymentProof.trim());
+      if (screenshotFile) {
+        formData.append("screenshot", screenshotFile);
+      }
+
       const res = await fetch(`/api/orders/${encodeURIComponent(order.reference)}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          paymentMethod,
-          paymentProofUrl: paymentProof.trim() || "uploaded-proof",
-        }),
+        body: formData,
       });
       const data = await res.json();
       if (!res.ok) {
@@ -132,6 +148,7 @@ function TrackLookupContent() {
         await refreshOrderStatus(order.reference);
       }
       setPaymentProof("");
+      setScreenshotFile(null);
       setProofMessage("Payment proof submitted! Awaiting admin verification.");
     } catch {
       setProofError("Could not submit payment proof.");
@@ -255,6 +272,34 @@ function TrackLookupContent() {
                         disabled={!canSubmitProof || submittingProof}
                       />
                     </div>
+                    <div className="f">
+                      <label htmlFor="track-pay-screenshot">
+                        Payment Screenshot (Optional — JPEG, PNG, or WebP, max 500 KB)
+                      </label>
+                      <input
+                        id="track-pay-screenshot"
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        disabled={!canSubmitProof || submittingProof}
+                        onChange={(e) => {
+                          const selected = e.target.files?.[0] ?? null;
+                          const err = validateClientScreenshotFile(selected);
+                          if (err) {
+                            setProofError(err);
+                            setScreenshotFile(null);
+                            e.target.value = "";
+                            return;
+                          }
+                          setProofError("");
+                          setScreenshotFile(selected);
+                        }}
+                      />
+                      {screenshotFile && (
+                        <p className="note" style={{ marginTop: 4, marginBottom: 0 }}>
+                          Selected: {screenshotFile.name} ({Math.ceil(screenshotFile.size / 1024)} KB)
+                        </p>
+                      )}
+                    </div>
                     <button
                       type="submit"
                       className="btn"
@@ -266,6 +311,25 @@ function TrackLookupContent() {
                   </form>
                 );
               })()}
+
+              {order.status === "PAYMENT_SUBMITTED" && (
+                <div className="boxp" style={{ marginTop: 10 }}>
+                  <strong>Payment Proof Submitted — Awaiting Administrator Verification</strong>
+                  <p className="note" style={{ marginTop: 4, marginBottom: 8 }}>
+                    Method: {order.paymentMethod || "Mobile Money"} • Transaction ID:{" "}
+                    <strong>{order.paymentProofUrl || "Recorded"}</strong>
+                    {order.hasPaymentScreenshot ? " • Payment screenshot attached" : ""}
+                  </p>
+                  <a
+                    href={buildWhatsAppPaymentNotifyHref(order)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn champagne"
+                  >
+                    Notify Bebette&apos;s on WhatsApp
+                  </a>
+                </div>
+              )}
 
               {proofMessage && <p className="bd ok" style={{ marginTop: 10 }}>{proofMessage}</p>}
 

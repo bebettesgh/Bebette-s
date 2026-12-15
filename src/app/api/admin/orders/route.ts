@@ -83,12 +83,14 @@ export async function GET(req: Request) {
         totalGhs: isAdmin,
         paymentMethod: isAdmin,
         paymentProofUrl: isAdmin,
+        paymentScreenshotPath: isAdmin,
         paymentDeadline: isAdmin,
         inventoryStatus: isAdmin,
         cancellationReason: isAdmin,
         availabilityReviewDeadline: isAdmin || isSupervisor,
         availabilityConfirmedAt: isAdmin || isSupervisor,
         availabilityEscalatedAt: isAdmin || isSupervisor,
+        whatsappAcknowledgedAt: isAdmin || isSupervisor,
         orderType: true,
         lunchMenuDate: true,
         createdAt: true,
@@ -97,7 +99,16 @@ export async function GET(req: Request) {
       },
       orderBy: { createdAt: "desc" },
     });
-    return NextResponse.json({ orders });
+    return NextResponse.json({
+      orders: orders.map((order) => {
+        const { paymentScreenshotPath, ...rest } = order as typeof order & {
+          paymentScreenshotPath?: string | null;
+        };
+        return isAdmin
+          ? { ...rest, hasPaymentScreenshot: Boolean(paymentScreenshotPath) }
+          : rest;
+      }),
+    });
   } catch {
     return NextResponse.json({ error: "Could not load orders." }, { status: 500 });
   }
