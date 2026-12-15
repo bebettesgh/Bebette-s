@@ -1,8 +1,14 @@
 import { handleSchedule } from "@vercel/schedules";
-import { expireOverdueOrders } from "@/lib/orderExpiry";
+import {
+  escalateOverdueAvailabilityReviews,
+  expireOverdueOrders,
+} from "@/lib/orderExpiry";
 
 export const POST = handleSchedule(async (metadata) => {
-  const result = await expireOverdueOrders({ batchSize: 50 });
+  const [result, escalation] = await Promise.all([
+    expireOverdueOrders({ batchSize: 50 }),
+    escalateOverdueAvailabilityReviews({ batchSize: 50 }),
+  ]);
   console.log(
     JSON.stringify({
       event: "schedule_expire_orders",
@@ -14,6 +20,7 @@ export const POST = handleSchedule(async (metadata) => {
       skippedCount: result.skippedCount,
       failedCount: result.failedCount,
       hasMore: result.hasMore,
+      escalatedAvailabilityCount: escalation.escalatedCount,
     })
   );
 });

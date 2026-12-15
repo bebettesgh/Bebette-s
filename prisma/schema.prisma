@@ -98,10 +98,13 @@ model Order {
   fulfillmentType String          // "DELIVERY" | "COLLECTION"
   deliveryAddress String?
   notes           String?
-  status          String          @default("PENDING_PAYMENT") // PENDING_PAYMENT | PAYMENT_SUBMITTED | CONFIRMED | PREPARING | OUT_FOR_DELIVERY | COMPLETED
-  totalGhs        Int
-  paymentDeadline DateTime
-  paymentProofUrl String?
+  status                     String          @default("AWAITING_AVAILABILITY") // AWAITING_AVAILABILITY | PENDING_PAYMENT | PAYMENT_SUBMITTED | CONFIRMED | PREPARING | READY_FOR_PICKUP | READY_FOR_DISPATCH | OUT_FOR_DELIVERY | COMPLETED | CANCELLED | EXPIRED
+  totalGhs                   Int
+  paymentDeadline            DateTime?
+  availabilityReviewDeadline DateTime?       @map("availability_review_deadline")
+  availabilityConfirmedAt    DateTime?       @map("availability_confirmed_at")
+  availabilityEscalatedAt    DateTime?       @map("availability_escalated_at")
+  paymentProofUrl            String?
   paymentMethod   String?
   orderType          String          @default("STANDARD") // "STANDARD" | "DAILY_LUNCH" | "MIXED"
   lunchMenuDate      String?

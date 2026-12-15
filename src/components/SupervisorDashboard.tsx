@@ -11,6 +11,8 @@ interface OperationalOrder {
   deliveryAddress: string | null;
   notes: string | null;
   status: string;
+  availabilityReviewDeadline?: string | null;
+  availabilityEscalatedAt?: string | null;
   items: {
     id: string;
     productName: string;
@@ -77,6 +79,7 @@ export default function SupervisorDashboard() {
   const [lowStockItems, setLowStockItems] = useState<LunchItem[]>([]);
   const [availabilityLogs, setAvailabilityLogs] = useState<AvailabilityLogItem[]>([]);
   const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({});
 
   const [reportType, setReportType] = useState("REPLENISHMENT_REQUEST");
   const [reportTarget, setReportTarget] = useState("");
@@ -156,13 +159,13 @@ export default function SupervisorDashboard() {
     setRole(null);
   }
 
-  async function advanceOrder(orderId: string, status: string) {
+  async function advanceOrder(orderId: string, status: string, note?: string) {
     setFeedback("");
     setErrorMsg("");
     const res = await fetch("/api/admin/orders", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ orderId, status }),
+      body: JSON.stringify({ orderId, status, note }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -422,6 +425,31 @@ export default function SupervisorDashboard() {
                       ))}
                     </ul>
                     <div className="chips">
+                      {order.status === "AWAITING_AVAILABILITY" && (
+                        <>
+                          <button
+                            type="button"
+                            className="btn"
+                            onClick={() => advanceOrder(order.id, "PENDING_PAYMENT", "Availability confirmed by supervisor")}
+                          >
+                            Confirm Availability (30m Payment)
+                          </button>
+                          <input
+                            placeholder="Reason if unavailable"
+                            value={rejectReasons[order.id] ?? ""}
+                            onChange={(e) => setRejectReasons((p) => ({ ...p, [order.id]: e.target.value }))}
+                            style={{ maxWidth: 210 }}
+                          />
+                          <button
+                            type="button"
+                            className="chip"
+                            disabled={!(rejectReasons[order.id] ?? "").trim()}
+                            onClick={() => advanceOrder(order.id, "CANCELLED", rejectReasons[order.id])}
+                          >
+                            Unavailable / Cancel
+                          </button>
+                        </>
+                      )}
                       {order.status === "CONFIRMED" && (
                         <button type="button" className="btn" onClick={() => advanceOrder(order.id, "PREPARING")}>
                           Start Preparation

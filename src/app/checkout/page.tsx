@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useCart } from "@/components/CartProvider";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
@@ -70,6 +70,31 @@ export default function CheckoutPage() {
   const [paymentProof, setPaymentProof] = useState("");
   const [message, setMessage] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const refreshOrderStatus = useCallback(async (ref: string) => {
+    const res = await fetch(`/api/orders/${encodeURIComponent(ref)}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.order) {
+      setActiveOrder((prev) => (prev ? { ...prev, ...data.order } : data.order));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!activeOrder || activeOrder.status !== "AWAITING_AVAILABILITY") return;
+    const poll = setInterval(() => {
+      refreshOrderStatus(activeOrder.reference);
+    }, 8000);
+    return () => clearInterval(poll);
+  }, [activeOrder, refreshOrderStatus]);
+
+  useEffect(() => {
+    if (!activeOrder || activeOrder.status !== "PENDING_PAYMENT" || !activeOrder.paymentDeadline) return;
+    setNowMs(Date.now());
+    const tick = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, [activeOrder]);
 
   async function placeOrder(e: React.FormEvent) {
     e.preventDefault();
@@ -107,7 +132,9 @@ export default function CheckoutPage() {
       items: data.order.items ?? items,
     });
     clearCart();
-    setMessage(`Order ${data.order.reference} placed! Complete payment within 30 minutes or send directly to WhatsApp.`);
+    setMessage(
+      `Order ${data.order.reference} placed! Send your order to Bebette's WhatsApp so our team can review and confirm availability before opening your 30-minute payment window.`
+    );
   }
 
   async function submitProof(e: React.FormEvent) {
@@ -266,13 +293,84 @@ export default function CheckoutPage() {
 
           {errorMsg && <p className="bd hot">{errorMsg}</p>}
 
-          {activeOrder && (
+          {activeOrder && activeOrder.status === "AWAITING_AVAILABILITY" && (
+            <div className="boxp hl">
+              <h3>Order {activeOrder.reference} Placed</h3>
+              <p>
+                Total: <strong>GHS {activeOrder.totalGhs}</strong>
+              </p>
+              <div className="boxp" style={{ marginTop: 10, marginBottom: 12 }}>
+                <p style={{ marginTop: 0, marginBottom: 10, fontWeight: 600 }}>
+                  Step 1: Send your order to Bebette&apos;s WhatsApp so our team can review and confirm availability.
+                </p>
+                <a
+                  href={buildWhatsAppOrderHref(activeOrder)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn"
+                >
+                  Send Order to Bebette&apos;s WhatsApp
+                </a>
+              </div>
+              <p>
+                Status: <span className="bd">AWAITING AVAILABILITY</span>
+              </p>
+              <p className="note">
+                Our kitchen team is confirming item availability. Payment instructions and your 30-minute payment countdown will appear automatically as soon as availability is confirmed.
+              </p>
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
+                <button
+                  type="button"
+                  className="btn alt"
+                  onClick={() => refreshOrderStatus(activeOrder.reference)}
+                >
+                  Check Availability Status
+                </button>
+                <Link href={`/track?ref=${encodeURIComponent(activeOrder.reference)}`} className="btn alt">
+                  Track Order {activeOrder.reference} →
+                </Link>
+              </div>
+            </div>
+          )}
+
+          {activeOrder && activeOrder.status !== "AWAITING_AVAILABILITY" && (() => {
+            const deadlineMs = activeOrder.paymentDeadline
+              ? new Date(activeOrder.paymentDeadline).getTime()
+              : null;
+            const remainingMs = deadlineMs !== null ? Math.max(0, deadlineMs - nowMs) : null;
+            const mins = remainingMs !== null ? Math.floor(remainingMs / 60000) : 0;
+            const secs = remainingMs !== null ? Math.floor((remainingMs % 60000) / 1000) : 0;
+            const isExpired =
+              activeOrder.status === "EXPIRED" ||
+              (activeOrder.status === "PENDING_PAYMENT" && remainingMs !== null && remainingMs <= 0);
+            const canSubmitProof = activeOrder.status === "PENDING_PAYMENT" && !isExpired;
+
+            return (
             <form onSubmit={submitProof} className="boxp hl">
               <h3>Payment for Order {activeOrder.reference}</h3>
               <p>
                 Total: <strong>GHS {activeOrder.totalGhs}</strong> • Status:{" "}
-                <span className="bd ok">{activeOrder.status}</span>
+                <span className={isExpired ? "bd hot" : "bd ok"}>{activeOrder.status}</span>
               </p>
+              {activeOrder.status === "PENDING_PAYMENT" && deadlineMs !== null && (
+                <div className="boxp" style={{ marginBottom: 14 }}>
+                  {isExpired ? (
+                    <strong style={{ color: "var(--redk)" }}>
+                      Payment window expired. Please place a new order if you wish to continue.
+                    </strong>
+                  ) : (
+                    <>
+                      <strong>
+                        Payment window closes at {new Date(deadlineMs).toLocaleTimeString()} —{" "}
+                        {String(mins).padStart(2, "0")}:{String(secs).padStart(2, "0")} remaining
+                      </strong>
+                      <p className="note" style={{ marginTop: 4, marginBottom: 0 }}>
+                        Use reference <strong>{activeOrder.reference}</strong> when sending Mobile Money or bank transfer, then submit your transaction ID below.
+                      </p>
+                    </>
+                  )}
+                </div>
+              )}
               <div className="f">
                 <label htmlFor="pay-method">Payment Method</label>
                 <select
@@ -296,7 +394,7 @@ export default function CheckoutPage() {
                 />
               </div>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                <button type="submit" className="btn">
+                <button type="submit" className="btn" disabled={!canSubmitProof}>
                   Submit Payment Proof
                 </button>
                 <a
@@ -312,7 +410,8 @@ export default function CheckoutPage() {
                 </Link>
               </div>
             </form>
-          )}
+            );
+          })()}
 
           {message && <p className="bd ok">{message}</p>}
         </div>

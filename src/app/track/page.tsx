@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
@@ -11,13 +11,17 @@ interface TrackedOrder {
   status: string;
   totalGhs: number;
   fulfillmentType: string;
+  paymentDeadline?: string | null;
+  paymentMethod?: string | null;
+  paymentProofUrl?: string | null;
   trackingEvents?: { status: string; note: string; createdAt?: string }[];
 }
 
 function getOrderSteps(fulfillmentType: string) {
   if (fulfillmentType === "COLLECTION") {
     return [
-      { key: "PENDING_PAYMENT", label: "Order Placed" },
+      { key: "AWAITING_AVAILABILITY", label: "Availability Check" },
+      { key: "PENDING_PAYMENT", label: "Payment Window" },
       { key: "PAYMENT_SUBMITTED", label: "Payment Sent" },
       { key: "CONFIRMED", label: "Authorised" },
       { key: "PREPARING", label: "Preparing" },
@@ -26,7 +30,8 @@ function getOrderSteps(fulfillmentType: string) {
     ];
   }
   return [
-    { key: "PENDING_PAYMENT", label: "Order Placed" },
+    { key: "AWAITING_AVAILABILITY", label: "Availability Check" },
+    { key: "PENDING_PAYMENT", label: "Payment Window" },
     { key: "PAYMENT_SUBMITTED", label: "Payment Sent" },
     { key: "CONFIRMED", label: "Authorised" },
     { key: "PREPARING", label: "Preparing" },
@@ -43,11 +48,47 @@ function TrackLookupContent() {
   const [order, setOrder] = useState<TrackedOrder | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
   const [loading, setLoading] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [paymentMethod, setPaymentMethod] = useState("MTN Mobile Money");
+  const [paymentProof, setPaymentProof] = useState("");
+  const [submittingProof, setSubmittingProof] = useState(false);
+  const [proofMessage, setProofMessage] = useState("");
+  const [proofError, setProofError] = useState("");
+
+  useEffect(() => {
+    if (!order || order.status !== "PENDING_PAYMENT" || !order.paymentDeadline) return;
+    setNowMs(Date.now());
+    const tick = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, [order]);
+
+  const refreshOrderStatus = useCallback(async (targetRef: string) => {
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(targetRef.trim())}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.order) {
+        setOrder(data.order);
+      }
+    } catch {
+      // Ignore transient poll errors; manual Track Order remains available.
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!order || order.status !== "AWAITING_AVAILABILITY") return;
+    const poll = setInterval(() => {
+      refreshOrderStatus(order.reference);
+    }, 8000);
+    return () => clearInterval(poll);
+  }, [order, refreshOrderStatus]);
 
   async function runLookup(targetRef: string) {
     if (!targetRef.trim()) return;
     setLoading(true);
     setErrorMsg("");
+    setProofMessage("");
+    setProofError("");
     try {
       const res = await fetch(`/api/orders/${encodeURIComponent(targetRef.trim())}`);
       const data = await res.json();
@@ -61,6 +102,41 @@ function TrackLookupContent() {
       setErrorMsg("Could not look up order.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function submitProof(e: React.FormEvent) {
+    e.preventDefault();
+    if (!order) return;
+    setSubmittingProof(true);
+    setProofMessage("");
+    setProofError("");
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(order.reference)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          paymentMethod,
+          paymentProofUrl: paymentProof.trim() || "uploaded-proof",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setProofError(data.error || "Could not submit payment proof.");
+        await refreshOrderStatus(order.reference);
+        return;
+      }
+      if (data.order) {
+        setOrder(data.order);
+      } else {
+        await refreshOrderStatus(order.reference);
+      }
+      setPaymentProof("");
+      setProofMessage("Payment proof submitted! Awaiting admin verification.");
+    } catch {
+      setProofError("Could not submit payment proof.");
+    } finally {
+      setSubmittingProof(false);
     }
   }
 
@@ -112,6 +188,86 @@ function TrackLookupContent() {
               <p className="note">
                 {order.fulfillmentType} • Total: <strong>GHS {order.totalGhs}</strong>
               </p>
+
+              {order.status === "AWAITING_AVAILABILITY" && (
+                <div className="boxp" style={{ marginTop: 10 }}>
+                  <strong>Awaiting Availability Confirmation</strong>
+                  <p className="note" style={{ marginTop: 4, marginBottom: 0 }}>
+                    Bebette’s is confirming item availability before issuing payment instructions and starting your 30-minute payment window.
+                  </p>
+                </div>
+              )}
+
+              {order.status === "PENDING_PAYMENT" && (() => {
+                const deadlineMs = order.paymentDeadline
+                  ? new Date(order.paymentDeadline).getTime()
+                  : null;
+                const remainingMs = deadlineMs !== null ? Math.max(0, deadlineMs - nowMs) : null;
+                const mins = remainingMs !== null ? Math.floor(remainingMs / 60000) : 0;
+                const secs = remainingMs !== null ? Math.floor((remainingMs % 60000) / 1000) : 0;
+                const isExpired = deadlineMs !== null && remainingMs !== null && remainingMs <= 0;
+                const canSubmitProof = order.status === "PENDING_PAYMENT" && !isExpired;
+                return (
+                  <form onSubmit={submitProof} className="boxp" style={{ marginTop: 10 }}>
+                    <h4 style={{ marginTop: 0, marginBottom: 6 }}>
+                      Payment for Order {order.reference} • Total Payable: GHS {order.totalGhs}
+                    </h4>
+                    {deadlineMs !== null && (
+                      <div style={{ marginBottom: 10 }}>
+                        {isExpired ? (
+                          <strong style={{ color: "var(--redk)" }}>
+                            Payment deadline reached ({new Date(deadlineMs).toLocaleTimeString()}). Refresh to check final status.
+                          </strong>
+                        ) : (
+                          <>
+                            <strong>
+                              Payment window closes at {new Date(deadlineMs).toLocaleTimeString()} —{" "}
+                              {String(mins).padStart(2, "0")}:{String(secs).padStart(2, "0")} remaining
+                            </strong>
+                            <p className="note" style={{ marginTop: 4, marginBottom: 0 }}>
+                              Use reference <strong>{order.reference}</strong> when sending Mobile Money or bank transfer, then submit your transaction ID below.
+                            </p>
+                          </>
+                        )}
+                      </div>
+                    )}
+                    <div className="f">
+                      <label htmlFor="track-pay-method">Payment Method</label>
+                      <select
+                        id="track-pay-method"
+                        value={paymentMethod}
+                        onChange={(e) => setPaymentMethod(e.target.value)}
+                        disabled={!canSubmitProof || submittingProof}
+                      >
+                        <option>MTN Mobile Money</option>
+                        <option>Telecel Cash</option>
+                        <option>Bank Transfer</option>
+                      </select>
+                    </div>
+                    <div className="f">
+                      <label htmlFor="track-pay-proof">Transaction ID / Payment Reference</label>
+                      <input
+                        id="track-pay-proof"
+                        required
+                        value={paymentProof}
+                        onChange={(e) => setPaymentProof(e.target.value)}
+                        placeholder="Paste MoMo transaction ID or reference"
+                        disabled={!canSubmitProof || submittingProof}
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      className="btn"
+                      disabled={!canSubmitProof || submittingProof}
+                    >
+                      {submittingProof ? "Submitting..." : "Submit Payment Proof"}
+                    </button>
+                    {proofError && <p className="bd hot" style={{ marginTop: 10, marginBottom: 0 }}>{proofError}</p>}
+                  </form>
+                );
+              })()}
+
+              {proofMessage && <p className="bd ok" style={{ marginTop: 10 }}>{proofMessage}</p>}
 
               {isTerminated ? (
                 <div className="boxp" style={{ marginTop: 12, marginBottom: 0 }}>

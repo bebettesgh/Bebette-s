@@ -30,7 +30,11 @@ export async function GET(
       return NextResponse.json({ error: "Order not found." }, { status: 404 });
     }
 
-    if (order.status === "PENDING_PAYMENT" && new Date() > order.paymentDeadline) {
+    if (
+      order.status === "PENDING_PAYMENT" &&
+      order.paymentDeadline &&
+      new Date() > order.paymentDeadline
+    ) {
       await prisma.$transaction(async (tx) => {
         const released = await releaseOrderReservation(tx, {
           orderId: order!.id,
@@ -100,7 +104,7 @@ export async function PATCH(
         );
       }
 
-      if (new Date() > existing.paymentDeadline) {
+      if (existing.paymentDeadline && new Date() > existing.paymentDeadline) {
         const released = await releaseOrderReservation(tx, {
           orderId: existing.id,
           targetStatus: "EXPIRED",

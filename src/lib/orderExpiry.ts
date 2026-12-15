@@ -21,7 +21,7 @@ export async function expireOverdueOrders(options?: {
   const candidates = await prisma.order.findMany({
     where: {
       status: "PENDING_PAYMENT",
-      paymentDeadline: { lt: now },
+      paymentDeadline: { not: null, lt: now },
     },
     orderBy: { paymentDeadline: "asc" },
     take: batchSize + 1,
@@ -79,5 +79,54 @@ export async function expireOverdueOrders(options?: {
     failedCount,
     expiredReferences,
     hasMore,
+  };
+}
+
+export async function escalateOverdueAvailabilityReviews(options?: {
+  batchSize?: number;
+}): Promise<{ escalatedCount: number; escalatedReferences: string[] }> {
+  const batchSize = Math.min(100, Math.max(1, options?.batchSize ?? 50));
+  const now = new Date();
+
+  const overdue = await prisma.order.findMany({
+    where: {
+      status: "AWAITING_AVAILABILITY",
+      availabilityReviewDeadline: { not: null, lt: now },
+      availabilityEscalatedAt: null,
+    },
+    orderBy: { availabilityReviewDeadline: "asc" },
+    take: batchSize,
+    select: { id: true, reference: true },
+  });
+
+  const escalatedReferences: string[] = [];
+  for (const ord of overdue) {
+    const claimed = await prisma.order.updateMany({
+      where: {
+        id: ord.id,
+        status: "AWAITING_AVAILABILITY",
+        availabilityEscalatedAt: null,
+      },
+      data: { availabilityEscalatedAt: now },
+    });
+    if (claimed.count === 1) {
+      escalatedReferences.push(ord.reference);
+      await prisma.auditLog.create({
+        data: {
+          actorRole: "system",
+          actorLabel: "schedule",
+          action: "ORDER_AVAILABILITY_REVIEW_OVERDUE",
+          entityType: "Order",
+          entityId: ord.id,
+          entityName: ord.reference,
+          reason: "Order exceeded availability-review SLA; stock reservation held for staff escalation.",
+        },
+      });
+    }
+  }
+
+  return {
+    escalatedCount: escalatedReferences.length,
+    escalatedReferences,
   };
 }

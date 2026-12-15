@@ -24,6 +24,8 @@ interface AdminOrder {
   paymentMethod: string | null;
   paymentProofUrl: string | null;
   paymentDeadline?: string | null;
+  availabilityReviewDeadline?: string | null;
+  availabilityEscalatedAt?: string | null;
   inventoryStatus?: string;
   cancellationReason?: string | null;
   items: { id: string; productName: string; skuName: string; quantity: number; unitPriceGhs: number }[];
@@ -74,6 +76,7 @@ interface OperationalReportEntry {
 }
 
 const STATUS_OPTIONS = [
+  "AWAITING_AVAILABILITY",
   "PENDING_PAYMENT",
   "PAYMENT_SUBMITTED",
   "CONFIRMED",
@@ -117,7 +120,7 @@ export default function AdminDashboard() {
   const [newStaffPassword, setNewStaffPassword] = useState("");
   const [resetPassById, setResetPassById] = useState<Record<string, string>>({});
   const [staffNotice, setStaffNotice] = useState("");
-  const [orderFilter, setOrderFilter] = useState<"ALL" | "PENDING_PAYMENT" | "PAYMENT_SUBMITTED" | "TERMINATED">("ALL");
+  const [orderFilter, setOrderFilter] = useState<"ALL" | "AWAITING_AVAILABILITY" | "PENDING_PAYMENT" | "PAYMENT_SUBMITTED" | "TERMINATED">("ALL");
   const [cancelReasons, setCancelReasons] = useState<Record<string, string>>({});
   const [orderNotice, setOrderNotice] = useState("");
   const [loading, setLoading] = useState(false);
@@ -517,6 +520,9 @@ export default function AdminDashboard() {
                     <button type="button" className="chip" aria-pressed={orderFilter === "ALL"} onClick={() => setOrderFilter("ALL")}>
                       All ({orders.length})
                     </button>
+                    <button type="button" className="chip" aria-pressed={orderFilter === "AWAITING_AVAILABILITY"} onClick={() => setOrderFilter("AWAITING_AVAILABILITY")}>
+                      Awaiting Availability ({orders.filter((o) => o.status === "AWAITING_AVAILABILITY").length})
+                    </button>
                     <button type="button" className="chip" aria-pressed={orderFilter === "PENDING_PAYMENT"} onClick={() => setOrderFilter("PENDING_PAYMENT")}>
                       Pending Payment ({orders.filter((o) => o.status === "PENDING_PAYMENT").length})
                     </button>
@@ -546,7 +552,13 @@ export default function AdminDashboard() {
                     const deadlineMs = order.paymentDeadline ? new Date(order.paymentDeadline).getTime() : null;
                     const minsLeft = deadlineMs !== null ? Math.round((deadlineMs - Date.now()) / 60000) : null;
                     const isUnpaidStage = order.status === "PENDING_PAYMENT" || order.status === "PAYMENT_SUBMITTED";
-                    const canCancel = isUnpaidStage || order.status === "CONFIRMED";
+                    const canCancel = order.status === "AWAITING_AVAILABILITY" || isUnpaidStage || order.status === "CONFIRMED";
+                    const reviewOverdue =
+                      order.status === "AWAITING_AVAILABILITY" &&
+                      (Boolean(order.availabilityEscalatedAt) ||
+                        (order.availabilityReviewDeadline
+                          ? new Date(order.availabilityReviewDeadline).getTime() < Date.now()
+                          : false));
 
                     return (
                       <div key={order.id} className="boxp">
@@ -556,6 +568,7 @@ export default function AdminDashboard() {
                             {order.inventoryStatus && order.inventoryStatus !== "NONE" && (
                               <span className="bd">Stock: {order.inventoryStatus}</span>
                             )}
+                            {reviewOverdue && <span className="bd hot">REVIEW OVERDUE</span>}
                             {isUnpaidStage && minsLeft !== null && (
                               <span className={minsLeft < 0 ? "bd hot" : "bd"}>
                                 {minsLeft < 0 ? `OVERDUE (${Math.abs(minsLeft)}m)` : `${minsLeft}m left`}
@@ -583,6 +596,18 @@ export default function AdminDashboard() {
                             </li>
                           ))}
                         </ul>
+
+                        {order.status === "AWAITING_AVAILABILITY" && (
+                          <div style={{ marginBottom: 10 }}>
+                            <button
+                              type="button"
+                              className="btn"
+                              onClick={() => updateOrderStatus(order.id, "PENDING_PAYMENT", "Availability confirmed by administrator")}
+                            >
+                              Confirm Availability (Start 30m Payment)
+                            </button>
+                          </div>
+                        )}
 
                         {order.status === "PAYMENT_SUBMITTED" && (
                           <div style={{ marginBottom: 10 }}>

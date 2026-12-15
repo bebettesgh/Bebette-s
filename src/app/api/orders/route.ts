@@ -146,7 +146,11 @@ export async function POST(req: Request) {
           : "STANDARD";
 
     const todayStr = getTodayDateStr();
-    const paymentDeadline = new Date(Date.now() + 30 * 60 * 1000);
+    const reviewMinutes = Math.max(
+      15,
+      Math.round(Number(process.env.ORDER_AVAILABILITY_REVIEW_MINUTES) || 120)
+    );
+    const availabilityReviewDeadline = new Date(Date.now() + reviewMinutes * 60 * 1000);
     const maxAttempts = 5;
 
     let order = null;
@@ -367,8 +371,10 @@ export async function POST(req: Request) {
               fulfillmentType: fulfillmentType === "COLLECTION" ? "COLLECTION" : "DELIVERY",
               deliveryAddress: deliveryAddress || null,
               notes: finalNotes,
+              status: "AWAITING_AVAILABILITY",
               totalGhs: serverTotalGhs,
-              paymentDeadline,
+              paymentDeadline: null,
+              availabilityReviewDeadline,
               orderType,
               lunchMenuDate: lunchItems.length > 0 ? todayStr : null,
               inventoryStatus: hasReservedInventory ? "RESERVED" : "NONE",
@@ -378,8 +384,8 @@ export async function POST(req: Request) {
               },
               trackingEvents: {
                 create: {
-                  status: "PENDING_PAYMENT",
-                  note: "Order placed. Awaiting payment within 30 minutes.",
+                  status: "AWAITING_AVAILABILITY",
+                  note: "Order submitted. Awaiting availability confirmation from Bebette's.",
                 },
               },
             },
