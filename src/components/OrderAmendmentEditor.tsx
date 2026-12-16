@@ -136,17 +136,49 @@ export default function OrderAmendmentEditor({
                     </strong>
                     {item.customNotes ? <span className="note"> [{item.customNotes}]</span> : null}
                   </div>
-                  <div className="chips" style={{ marginTop: 6 }}>
-                    {(["KEEP", "REMOVE", "SUBSTITUTE"] as const).map((choice) => (
-                      <button
-                        key={choice}
-                        type="button"
-                        className={act === choice ? "chip on" : "chip"}
-                        onClick={() => setActions((p) => ({ ...p, [item.id]: choice }))}
-                      >
-                        {choice === "KEEP" ? "Available" : choice === "REMOVE" ? "Unavailable (Remove)" : "Substitute"}
-                      </button>
-                    ))}
+                  <div
+                    className="chips"
+                    role="group"
+                    aria-label={`Availability decision for ${item.productName} (${item.skuName})`}
+                    style={{ marginTop: 6 }}
+                  >
+                    {(["KEEP", "REMOVE", "SUBSTITUTE"] as const).map((choice) => {
+                      const isSelected = act === choice;
+                      const label =
+                        choice === "KEEP"
+                          ? "Available"
+                          : choice === "REMOVE"
+                            ? "Unavailable (Remove)"
+                            : "Substitute";
+                      const selectedStyle: React.CSSProperties | undefined = isSelected
+                        ? choice === "REMOVE"
+                          ? {
+                              backgroundColor: "#8b1e1e",
+                              borderColor: "#8b1e1e",
+                              color: "#ffffff",
+                              fontWeight: 700,
+                              outlineOffset: "2px",
+                            }
+                          : {
+                              fontWeight: 700,
+                              outlineOffset: "2px",
+                            }
+                        : undefined;
+
+                      return (
+                        <button
+                          key={choice}
+                          type="button"
+                          className={isSelected ? "chip on" : "chip"}
+                          aria-pressed={isSelected}
+                          style={selectedStyle}
+                          onClick={() => setActions((p) => ({ ...p, [item.id]: choice }))}
+                        >
+                          {isSelected ? (choice === "REMOVE" ? "✕ " : "✓ ") : ""}
+                          {label}
+                        </button>
+                      );
+                    })}
                   </div>
                   {act === "SUBSTITUTE" && (
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
