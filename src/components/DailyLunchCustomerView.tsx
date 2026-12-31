@@ -1,6 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useCart } from "@/components/CartProvider";
+import QuantityStepper from "@/components/QuantityStepper";
+import { getRemainingSkuStock, getSkuCartQuantity } from "@/lib/cartStock";
 import {
   DAILY_LUNCH_CATEGORIES,
   DIETARY_TAGS,
@@ -30,8 +33,10 @@ export default function DailyLunchCustomerView({
 }: {
   day: DailyLunchDayData | null;
   globalSearch: string;
-  onAddLunchItem: (item: DailyLunchItemData) => void;
+  onAddLunchItem: (item: DailyLunchItemData, quantity: number) => void;
 }) {
+  const { items: cartItems } = useCart();
+  const [lunchQtys, setLunchQtys] = useState<Record<string, number>>({});
   const [subCategory, setSubCategory] = useState<string>("All");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [maxPrice, setMaxPrice] = useState<string>("");
@@ -87,6 +92,12 @@ export default function DailyLunchCustomerView({
   function renderItemCard(item: DailyLunchItemData, highlight = false) {
     const status = getLunchItemStatus(item);
     const disabled = status === "sold-out" || pastCutoff;
+    const skuId = `lunch-${item.id}`;
+    const inCartQty = getSkuCartQuantity(cartItems, skuId);
+    const remainingStock = getRemainingSkuStock(cartItems, skuId, item.stock) ?? 0;
+    const selectedQty =
+      remainingStock > 0 ? Math.min(lunchQtys[item.id] ?? 1, remainingStock) : 1;
+    const atLimit = !disabled && remainingStock <= 0;
 
     return (
       <article
@@ -126,16 +137,45 @@ export default function DailyLunchCustomerView({
             </p>
           )}
 
-          <div className="cp" style={{ marginTop: 10, justifyContent: "space-between" }}>
-            <span>GHS {item.priceGhs}</span>
-            <button
-              type="button"
-              className="btn"
-              disabled={disabled}
-              onClick={() => onAddLunchItem(item)}
-            >
-              {status === "sold-out" ? "Sold out" : pastCutoff ? "Closed" : "Add"}
-            </button>
+          <div className="cp" style={{ marginTop: 10, justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+            <div>
+              <span>GHS {item.priceGhs}</span>
+              {inCartQty > 0 && (
+                <span className="note" style={{ display: "block", fontSize: 12 }}>
+                  {inCartQty} in cart
+                </span>
+              )}
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              {!disabled && remainingStock > 0 && (
+                <QuantityStepper
+                  qty={selectedQty}
+                  min={1}
+                  max={remainingStock}
+                  label={item.name}
+                  onChange={(nextQty) =>
+                    setLunchQtys((prev) => ({ ...prev, [item.id]: nextQty }))
+                  }
+                />
+              )}
+              <button
+                type="button"
+                className="btn"
+                disabled={disabled || atLimit}
+                onClick={() => {
+                  onAddLunchItem(item, selectedQty);
+                  setLunchQtys((prev) => ({ ...prev, [item.id]: 1 }));
+                }}
+              >
+                {status === "sold-out"
+                  ? "Sold out"
+                  : pastCutoff
+                    ? "Closed"
+                    : atLimit
+                      ? "Max in cart"
+                      : "Add"}
+              </button>
+            </div>
           </div>
         </div>
       </article>
@@ -174,34 +214,58 @@ export default function DailyLunchCustomerView({
         </div>
       ) : (
         <>
-          {specialItem && (
-            <div className="boxp hl" style={{ margin: 0 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                <span className="bd hot">Special of the day</span>
-                {renderStatusBadge(specialItem)}
-              </div>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 16, flexWrap: "wrap", alignItems: "center", marginTop: 10 }}>
-                <div style={{ flex: "1 1 260px" }}>
-                  <h3>{specialItem.name}</h3>
-                  <p className="note" style={{ marginTop: 4 }}>{specialItem.description}</p>
-                  {specialItem.allergens.length > 0 && (
-                    <p className="note">Allergens: {specialItem.allergens.join(", ")}</p>
-                  )}
+          {specialItem && (() => {
+            const specialDisabled = getLunchItemStatus(specialItem) === "sold-out" || pastCutoff;
+            const specialRemaining =
+              getRemainingSkuStock(cartItems, `lunch-${specialItem.id}`, specialItem.stock) ?? 0;
+            const specialQty =
+              specialRemaining > 0
+                ? Math.min(lunchQtys[specialItem.id] ?? 1, specialRemaining)
+                : 1;
+            const specialAtLimit = !specialDisabled && specialRemaining <= 0;
+            return (
+              <div className="boxp hl" style={{ margin: 0 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  <span className="bd hot">Special of the day</span>
+                  {renderStatusBadge(specialItem)}
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                  <strong>GHS {specialItem.priceGhs}</strong>
-                  <button
-                    type="button"
-                    className="btn alt"
-                    disabled={getLunchItemStatus(specialItem) === "sold-out" || pastCutoff}
-                    onClick={() => onAddLunchItem(specialItem)}
-                  >
-                    Add Special
-                  </button>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 16, flexWrap: "wrap", alignItems: "center", marginTop: 10 }}>
+                  <div style={{ flex: "1 1 260px" }}>
+                    <h3>{specialItem.name}</h3>
+                    <p className="note" style={{ marginTop: 4 }}>{specialItem.description}</p>
+                    {specialItem.allergens.length > 0 && (
+                      <p className="note">Allergens: {specialItem.allergens.join(", ")}</p>
+                    )}
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                    <strong>GHS {specialItem.priceGhs}</strong>
+                    {!specialDisabled && specialRemaining > 0 && (
+                      <QuantityStepper
+                        qty={specialQty}
+                        min={1}
+                        max={specialRemaining}
+                        label={specialItem.name}
+                        onChange={(nextQty) =>
+                          setLunchQtys((prev) => ({ ...prev, [specialItem.id]: nextQty }))
+                        }
+                      />
+                    )}
+                    <button
+                      type="button"
+                      className="btn alt"
+                      disabled={specialDisabled || specialAtLimit}
+                      onClick={() => {
+                        onAddLunchItem(specialItem, specialQty);
+                        setLunchQtys((prev) => ({ ...prev, [specialItem.id]: 1 }));
+                      }}
+                    >
+                      {specialAtLimit ? "Max in cart" : "Add Special"}
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           <div className="boxp" style={{ margin: 0, display: "grid", gap: 12 }}>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>

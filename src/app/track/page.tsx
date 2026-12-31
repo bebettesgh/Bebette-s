@@ -11,6 +11,15 @@ import {
   validateClientScreenshotFile,
 } from "@/lib/whatsappNotify";
 
+interface TrackedOrderItem {
+  id: string;
+  productName: string;
+  skuName: string;
+  quantity: number;
+  unitPriceGhs: number;
+  customNotes?: string | null;
+}
+
 interface TrackedOrder {
   reference: string;
   status: string;
@@ -21,6 +30,7 @@ interface TrackedOrder {
   paymentMethod?: string | null;
   paymentProofUrl?: string | null;
   hasPaymentScreenshot?: boolean;
+  items?: TrackedOrderItem[];
   amendments?: AmendmentRecord[];
   trackingEvents?: { status: string; note: string; createdAt?: string }[];
 }
@@ -215,6 +225,25 @@ function TrackLookupContent() {
               <p className="note">
                 {order.fulfillmentType} • Total: <strong>GHS {order.totalGhs}</strong>
               </p>
+
+              {order.items && order.items.length > 0 && (
+                <div className="boxp" style={{ marginTop: 10 }}>
+                  <strong style={{ display: "block", marginBottom: 6 }}>Order Items</strong>
+                  <ul style={{ margin: 0, paddingLeft: 18 }}>
+                    {order.items.map((item) => (
+                      <li key={item.id} style={{ marginBottom: 4 }}>
+                        <strong>{item.quantity}×</strong> {item.productName}
+                        {item.skuName ? ` (${item.skuName})` : ""} — GHS {item.unitPriceGhs * item.quantity}
+                        {item.customNotes && (
+                          <span className="note" style={{ display: "block", fontSize: 12 }}>
+                            {item.customNotes}
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               {order.status === "AWAITING_AVAILABILITY" && (
                 <div className="boxp" style={{ marginTop: 10 }}>

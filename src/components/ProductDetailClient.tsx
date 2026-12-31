@@ -6,6 +6,7 @@ import { useCart } from "@/components/CartProvider";
 import { DishArt } from "@/components/DishArt";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
+import { getRemainingSkuStock, getSkuCartQuantity } from "@/lib/cartStock";
 import {
   formatBuilderSelections,
   validateBuilderSelections,
@@ -29,7 +30,7 @@ export default function ProductDetailClient({
   product: MarketplaceProduct;
   category?: MarketplaceCategoryMeta | null;
 }) {
-  const { addItem } = useCart();
+  const { items: cartItems, addItem } = useCart();
   const category = categoryProp ?? getCategoryBySlug(product.categorySlug);
 
   const [selectedSkuId, setSelectedSkuId] = useState<string>(
@@ -37,6 +38,7 @@ export default function ProductDetailClient({
   );
   const [qty, setQty] = useState(1);
   const [addedBanner, setAddedBanner] = useState("");
+  const [addedTone, setAddedTone] = useState<"ok" | "hot">("ok");
 
   // Custom builder selections: groupName -> optionLabel -> quantity
   const [builderSelections, setBuilderSelections] = useState<BuilderSelections>(() => {
@@ -59,6 +61,14 @@ export default function ProductDetailClient({
 
   const selectedSku = product.skus.find((s) => s.id === selectedSkuId) || null;
   const skuIndex = product.skus.findIndex((s) => s.id === selectedSkuId);
+  const inCartSkuQty = selectedSku ? getSkuCartQuantity(cartItems, selectedSku.id) : 0;
+  const remainingSkuStock = selectedSku
+    ? getRemainingSkuStock(cartItems, selectedSku.id, selectedSku.stock ?? null)
+    : null;
+  const effectiveQty =
+    remainingSkuStock !== null && remainingSkuStock > 0
+      ? Math.min(qty, remainingSkuStock)
+      : qty;
 
   const builderValidation = useMemo(() => {
     if (!product.builder) {
@@ -132,17 +142,25 @@ export default function ProductDetailClient({
       ? formatBuilderSelections(product.builder, builderSelections)
       : undefined;
 
-    addItem({
+    const result = addItem({
       skuId: selectedSku.id,
       itemType: "CATALOG",
       productName: product.name,
       skuName: selectedSku.label,
       unitPriceGhs: unitPrice,
-      quantity: qty,
+      quantity: effectiveQty,
       maxStock: selectedSku.stock ?? null,
       customNotes: customNotes || undefined,
     });
-    setAddedBanner(`Added ${qty}× ${product.name} (${selectedSku.label}) to your cart.`);
+    setAddedTone(result.addedQty > 0 && !result.capped ? "ok" : "hot");
+    setAddedBanner(
+      result.addedQty > 0 && !result.capped
+        ? `Added ${result.addedQty}× ${product.name} (${selectedSku.label}) to your cart.`
+        : result.message
+    );
+    if (result.remainingAfter !== null) {
+      setQty(Math.max(1, Math.min(effectiveQty, Math.max(1, result.remainingAfter))));
+    }
   }
 
   return (
@@ -402,8 +420,14 @@ export default function ProductDetailClient({
                 <div>
                   <span className="note" style={{ display: "block" }}>Price</span>
                   <strong style={{ fontSize: 24 }}>
-                    {unitPrice !== null ? `GHS ${unitPrice * qty}` : "Select an option above"}
+                    {unitPrice !== null ? `GHS ${unitPrice * effectiveQty}` : "Select an option above"}
                   </strong>
+                  {inCartSkuQty > 0 && selectedSku && (
+                    <span className="note" style={{ display: "block", fontSize: 12, marginTop: 2 }}>
+                      {inCartSkuQty} in cart
+                      {remainingSkuStock !== null ? ` · ${remainingSkuStock} more available` : ""}
+                    </span>
+                  )}
                 </div>
 
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -411,21 +435,24 @@ export default function ProductDetailClient({
                     type="button"
                     className="chip"
                     aria-label="Decrease quantity"
-                    onClick={() => setQty((q) => Math.max(1, q - 1))}
+                    disabled={effectiveQty <= 1}
+                    onClick={() => setQty((q) => Math.max(1, Math.min(q, effectiveQty) - 1))}
                   >
                     −
                   </button>
-                  <strong>{qty}</strong>
+                  <strong>{effectiveQty}</strong>
                   <button
                     type="button"
                     className="chip"
                     aria-label="Increase quantity"
+                    disabled={remainingSkuStock !== null && effectiveQty >= remainingSkuStock}
                     onClick={() =>
-                      setQty((q) =>
-                        selectedSku?.stock !== null && selectedSku?.stock !== undefined
-                          ? Math.min(selectedSku.stock, q + 1)
-                          : q + 1
-                      )
+                      setQty((q) => {
+                        const base = Math.min(q, remainingSkuStock ?? q);
+                        return remainingSkuStock !== null
+                          ? Math.min(Math.max(1, remainingSkuStock), base + 1)
+                          : base + 1;
+                      })
                     }
                   >
                     +
@@ -438,20 +465,23 @@ export default function ProductDetailClient({
                       !selectedSku ||
                       !product.isAvailable ||
                       !isSkuOrderable(selectedSku) ||
+                      remainingSkuStock === 0 ||
                       (Boolean(product.builder) && !builderValidation.valid)
                     }
                     onClick={handleAdd}
                   >
                     {!product.isAvailable || (selectedSku && !isSkuOrderable(selectedSku))
                       ? "Unavailable"
-                      : "Add to Cart"}
+                      : remainingSkuStock === 0
+                        ? "Max in Cart"
+                        : "Add to Cart"}
                   </button>
                 </div>
               </div>
 
               {addedBanner && (
                 <div style={{ marginTop: 14, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-                  <span className="bd ok">{addedBanner}</span>
+                  <span className={`bd ${addedTone}`}>{addedBanner}</span>
                   <Link href="/checkout" className="btn alt">
                     Proceed to Checkout →
                   </Link>

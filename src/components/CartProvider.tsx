@@ -1,6 +1,12 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import {
+  computeCartAddition,
+  getEffectiveSkuMaxStock,
+  getSkuCartQuantity,
+  type AddCartResult,
+} from "@/lib/cartStock";
 
 export interface SharedCartItem {
   skuId: string;
@@ -19,7 +25,7 @@ interface CartContextValue {
   totalCount: number;
   totalGhs: number;
   lastAddedNote: string;
-  addItem: (item: Omit<SharedCartItem, "quantity"> & { quantity?: number }) => void;
+  addItem: (item: Omit<SharedCartItem, "quantity"> & { quantity?: number }) => AddCartResult;
   updateQty: (idx: number, delta: number) => void;
   removeItem: (idx: number) => void;
   clearCart: () => void;
@@ -31,6 +37,8 @@ const CartContext = createContext<CartContextValue | null>(null);
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<SharedCartItem[]>([]);
+  const itemsRef = useRef<SharedCartItem[]>(items);
+  itemsRef.current = items;
   const [hydrated, setHydrated] = useState(false);
   const [lastAddedNote, setLastAddedNote] = useState("");
 
@@ -57,47 +65,54 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
   }, [items, hydrated]);
 
-  function addItem(incoming: Omit<SharedCartItem, "quantity"> & { quantity?: number }) {
-    const qtyToAdd = Math.max(1, incoming.quantity ?? 1);
-    setItems((prev) => {
-      const existingIdx = prev.findIndex(
-        (i) => i.skuId === incoming.skuId && (i.customNotes || "") === (incoming.customNotes || "")
-      );
-      if (existingIdx >= 0) {
-        return prev.map((item, idx) => {
-          if (idx !== existingIdx) return item;
-          const nextQty = item.quantity + qtyToAdd;
-          if (item.maxStock !== null && item.maxStock !== undefined && nextQty > item.maxStock) {
-            return { ...item, quantity: item.maxStock };
-          }
-          return { ...item, quantity: nextQty };
-        });
-      }
-      return [...prev, { ...incoming, quantity: qtyToAdd }];
-    });
-    setLastAddedNote(`Added ${incoming.productName} to cart.`);
+  function addItem(incoming: Omit<SharedCartItem, "quantity"> & { quantity?: number }): AddCartResult {
+    const { nextItems, result } = computeCartAddition(itemsRef.current, incoming);
+    itemsRef.current = nextItems;
+    setItems(nextItems);
+    setLastAddedNote(result.message);
+    return result;
   }
 
   function updateQty(idx: number, delta: number) {
-    setItems((prev) =>
-      prev
-        .map((item, i) => {
-          if (i !== idx) return item;
-          const next = item.quantity + delta;
-          if (item.maxStock !== null && item.maxStock !== undefined && next > item.maxStock) {
-            return { ...item, quantity: item.maxStock };
+    const current = itemsRef.current;
+    const target = current[idx];
+    if (!target) return;
+
+    let hitLimitMessage = "";
+    const nextItems = current
+      .map((item, i) => {
+        if (i !== idx) return item;
+        const next = item.quantity + delta;
+        if (delta > 0) {
+          const effectiveMax = getEffectiveSkuMaxStock(current, item.skuId, item.maxStock);
+          if (effectiveMax !== null) {
+            const otherLinesQty = getSkuCartQuantity(current, item.skuId) - item.quantity;
+            const maxForThisLine = Math.max(0, effectiveMax - otherLinesQty);
+            if (next > maxForThisLine) {
+              hitLimitMessage = `Maximum available stock (${effectiveMax}) for ${item.productName} reached.`;
+              return { ...item, quantity: maxForThisLine };
+            }
           }
-          return { ...item, quantity: next };
-        })
-        .filter((item) => item.quantity > 0)
-    );
+        }
+        return { ...item, quantity: next };
+      })
+      .filter((item) => item.quantity > 0);
+
+    itemsRef.current = nextItems;
+    setItems(nextItems);
+    if (hitLimitMessage) {
+      setLastAddedNote(hitLimitMessage);
+    }
   }
 
   function removeItem(idx: number) {
-    setItems((prev) => prev.filter((_, i) => i !== idx));
+    const nextItems = itemsRef.current.filter((_, i) => i !== idx);
+    itemsRef.current = nextItems;
+    setItems(nextItems);
   }
 
   function clearCart() {
+    itemsRef.current = [];
     setItems([]);
   }
 

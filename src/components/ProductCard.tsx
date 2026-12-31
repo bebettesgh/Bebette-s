@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useCart } from "@/components/CartProvider";
 import { DishArt } from "@/components/DishArt";
+import QuantityStepper from "@/components/QuantityStepper";
+import { getRemainingSkuStock, getSkuCartQuantity } from "@/lib/cartStock";
 import { getProductImageUrl, type MarketplaceProduct } from "@/lib/marketplace";
 
 function isSkuOrderable(sku: { isAvailable: boolean; stock?: number | null }) {
@@ -10,7 +13,8 @@ function isSkuOrderable(sku: { isAvailable: boolean; stock?: number | null }) {
 }
 
 export default function ProductCard({ product }: { product: MarketplaceProduct }) {
-  const { addItem } = useCart();
+  const { items: cartItems, addItem } = useCart();
+  const [qty, setQty] = useState(1);
 
   const isSingleSku = product.skus.length === 1 && !product.builder;
   const singleSku = isSingleSku ? product.skus[0] : null;
@@ -18,6 +22,13 @@ export default function ProductCard({ product }: { product: MarketplaceProduct }
   const hasMultiplePrices = product.skus.length > 1 && uniquePrices.size > 1;
   const anyOrderable = product.isAvailable && product.skus.some(isSkuOrderable);
   const singleOrderable = Boolean(singleSku && product.isAvailable && isSkuOrderable(singleSku));
+  const inCartQty = singleSku ? getSkuCartQuantity(cartItems, singleSku.id) : 0;
+  const remainingStock = singleSku
+    ? getRemainingSkuStock(cartItems, singleSku.id, singleSku.stock ?? null)
+    : null;
+  const effectiveQty =
+    remainingStock !== null && remainingStock > 0 ? Math.min(qty, remainingStock) : qty;
+  const atLimit = singleOrderable && remainingStock === 0;
 
   const statusBadge = !anyOrderable ? (
     <span className="bd hot">Sold out</span>
@@ -69,14 +80,21 @@ export default function ProductCard({ product }: { product: MarketplaceProduct }
         >
           <div>
             {singleSku ? (
-              <span>
-                {product.promoWasGhs && (
-                  <s style={{ marginRight: 6, color: "var(--mute)", fontWeight: 400 }}>
-                    GHS {product.promoWasGhs}
-                  </s>
+              <div>
+                <span>
+                  {product.promoWasGhs && (
+                    <s style={{ marginRight: 6, color: "var(--mute)", fontWeight: 400 }}>
+                      GHS {product.promoWasGhs}
+                    </s>
+                  )}
+                  GHS {singleSku.priceGhs}
+                </span>
+                {inCartQty > 0 && (
+                  <span className="note" style={{ display: "block", fontSize: 12 }}>
+                    {inCartQty} in cart
+                  </span>
                 )}
-                GHS {singleSku.priceGhs}
-              </span>
+              </div>
             ) : hasMultiplePrices || product.builder ? (
               <span className="note" style={{ fontWeight: 700, color: "var(--redk)" }}>
                 Select Option
@@ -86,25 +104,39 @@ export default function ProductCard({ product }: { product: MarketplaceProduct }
             )}
           </div>
 
-          <div style={{ display: "flex", gap: 6 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             {singleOrderable && singleSku ? (
-              <button
-                type="button"
-                className="btn"
-                style={{ minHeight: 38, padding: "6px 14px", fontSize: 14 }}
-                onClick={() =>
-                  addItem({
-                    skuId: singleSku.id,
-                    itemType: "CATALOG",
-                    productName: product.name,
-                    skuName: singleSku.label,
-                    unitPriceGhs: singleSku.priceGhs,
-                    maxStock: singleSku.stock ?? null,
-                  })
-                }
-              >
-                Add
-              </button>
+              <>
+                {!atLimit && (
+                  <QuantityStepper
+                    qty={effectiveQty}
+                    min={1}
+                    max={remainingStock}
+                    label={product.name}
+                    onChange={setQty}
+                  />
+                )}
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={atLimit}
+                  style={{ minHeight: 38, padding: "6px 14px", fontSize: 14 }}
+                  onClick={() => {
+                    addItem({
+                      skuId: singleSku.id,
+                      itemType: "CATALOG",
+                      productName: product.name,
+                      skuName: singleSku.label,
+                      unitPriceGhs: singleSku.priceGhs,
+                      quantity: effectiveQty,
+                      maxStock: singleSku.stock ?? null,
+                    });
+                    setQty(1);
+                  }}
+                >
+                  {atLimit ? "Max in cart" : "Add"}
+                </button>
+              </>
             ) : !anyOrderable ? (
               <Link
                 href={`/products/${product.slug}`}

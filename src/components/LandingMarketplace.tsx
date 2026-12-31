@@ -7,8 +7,10 @@ import { DishArt } from "@/components/DishArt";
 import EyebrowBadge from "@/components/EyebrowBadge";
 import HorizontalCarousel from "@/components/HorizontalCarousel";
 import ProductCard from "@/components/ProductCard";
+import QuantityStepper from "@/components/QuantityStepper";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
+import { getRemainingSkuStock, getSkuCartQuantity } from "@/lib/cartStock";
 import type { TasteAtlasEventItem } from "@/lib/catalog";
 import {
   type DailyLunchDayData,
@@ -50,7 +52,8 @@ export default function LandingMarketplace({
 }) {
   const [search, setSearch] = useState("");
   const [featuredTab, setFeaturedTab] = useState<"highlights" | "bestsellers">("highlights");
-  const { addItem } = useCart();
+  const [lunchQtys, setLunchQtys] = useState<Record<string, number>>({});
+  const { items: cartItems, addItem } = useCart();
 
   const weekdayName = WEEKDAY_NAMES[new Date().getDay()];
   const lunchPastCutoff = initialLunchDay
@@ -256,6 +259,14 @@ export default function LandingMarketplace({
                         {initialLunchDay.items.map((item) => {
                           const status = getLunchItemStatus(item);
                           const disabled = status === "sold-out" || lunchPastCutoff;
+                          const skuId = `lunch-${item.id}`;
+                          const inCartQty = getSkuCartQuantity(cartItems, skuId);
+                          const remainingStock = getRemainingSkuStock(cartItems, skuId, item.stock) ?? 0;
+                          const selectedQty =
+                            remainingStock > 0
+                              ? Math.min(lunchQtys[item.id] ?? 1, remainingStock)
+                              : 1;
+                          const atLimit = !disabled && remainingStock <= 0;
                           return (
                             <article
                               key={item.id}
@@ -288,27 +299,55 @@ export default function LandingMarketplace({
                                 </div>
                                 <h3>{item.name}</h3>
                                 <p className="cd" style={{ margin: 0 }}>{item.description}</p>
-                                <div className="cp" style={{ marginTop: "auto", paddingTop: 8, justifyContent: "space-between" }}>
-                                  <span>GHS {item.priceGhs}</span>
-                                  <button
-                                    type="button"
-                                    className="btn"
-                                    disabled={disabled}
-                                    style={{ minHeight: 38, padding: "6px 14px", fontSize: 14 }}
-                                    onClick={() =>
-                                      addItem({
-                                        skuId: `lunch-${item.id}`,
-                                        itemType: "DAILY_LUNCH",
-                                        lunchMenuItemId: item.id,
-                                        productName: item.name,
-                                        skuName: `Today's Lunch • ${item.category}`,
-                                        unitPriceGhs: item.priceGhs,
-                                        maxStock: item.stock,
-                                      })
-                                    }
-                                  >
-                                    {status === "sold-out" ? "Sold out" : lunchPastCutoff ? "Closed" : "Add"}
-                                  </button>
+                                <div className="cp" style={{ marginTop: "auto", paddingTop: 8, justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                                  <div>
+                                    <span>GHS {item.priceGhs}</span>
+                                    {inCartQty > 0 && (
+                                      <span className="note" style={{ display: "block", fontSize: 12 }}>
+                                        {inCartQty} in cart
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                    {!disabled && remainingStock > 0 && (
+                                      <QuantityStepper
+                                        qty={selectedQty}
+                                        min={1}
+                                        max={remainingStock}
+                                        label={item.name}
+                                        onChange={(nextQty) =>
+                                          setLunchQtys((prev) => ({ ...prev, [item.id]: nextQty }))
+                                        }
+                                      />
+                                    )}
+                                    <button
+                                      type="button"
+                                      className="btn"
+                                      disabled={disabled || atLimit}
+                                      style={{ minHeight: 38, padding: "6px 14px", fontSize: 14 }}
+                                      onClick={() => {
+                                        addItem({
+                                          skuId,
+                                          itemType: "DAILY_LUNCH",
+                                          lunchMenuItemId: item.id,
+                                          productName: item.name,
+                                          skuName: `Today's Lunch • ${item.category}`,
+                                          unitPriceGhs: item.priceGhs,
+                                          quantity: selectedQty,
+                                          maxStock: item.stock,
+                                        });
+                                        setLunchQtys((prev) => ({ ...prev, [item.id]: 1 }));
+                                      }}
+                                    >
+                                      {status === "sold-out"
+                                        ? "Sold out"
+                                        : lunchPastCutoff
+                                          ? "Closed"
+                                          : atLimit
+                                            ? "Max in cart"
+                                            : "Add"}
+                                    </button>
+                                  </div>
                                 </div>
                               </div>
                             </article>

@@ -20,7 +20,7 @@ export default function CategoryPageClient({
 }) {
   const { addItem } = useCart();
 
-  function handleAddLunch(item: DailyLunchItemData) {
+  function handleAddLunch(item: DailyLunchItemData, quantity = 1) {
     addItem({
       skuId: `lunch-${item.id}`,
       itemType: "DAILY_LUNCH",
@@ -28,6 +28,7 @@ export default function CategoryPageClient({
       productName: item.name,
       skuName: `Today's Lunch • ${item.category}`,
       unitPriceGhs: item.priceGhs,
+      quantity,
       maxStock: item.stock,
     });
   }
