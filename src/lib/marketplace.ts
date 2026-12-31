@@ -40,7 +40,12 @@ export interface CustomBuilderGroup {
   name: string;
   multi: boolean;
   required?: boolean;
-  options: { label: string; priceGhs: number }[];
+  minSelections?: number;
+  maxSelections?: number;
+  allowQuantities?: boolean;
+  minQtyPerOption?: number;
+  maxQtyPerOption?: number;
+  options: { label: string; priceGhs: number; isAvailable?: boolean }[];
 }
 
 export interface MarketplaceProduct {
@@ -258,7 +263,13 @@ export const MARKETPLACE_PRODUCTS: MarketplaceProduct[] = [
       groups: [
         {
           name: "Eggs",
-          multi: false,
+          multi: true,
+          required: true,
+          minSelections: 1,
+          maxSelections: 3,
+          allowQuantities: true,
+          minQtyPerOption: 1,
+          maxQtyPerOption: 5,
           options: [
             { label: "Fried eggs (2)", priceGhs: 15 },
             { label: "Scrambled eggs", priceGhs: 15 },
@@ -268,6 +279,12 @@ export const MARKETPLACE_PRODUCTS: MarketplaceProduct[] = [
         {
           name: "Sides",
           multi: true,
+          required: false,
+          minSelections: 0,
+          maxSelections: 4,
+          allowQuantities: true,
+          minQtyPerOption: 1,
+          maxQtyPerOption: 5,
           options: [
             { label: "Sausages (2)", priceGhs: 18 },
             { label: "Fried plantain", priceGhs: 12 },
@@ -277,7 +294,13 @@ export const MARKETPLACE_PRODUCTS: MarketplaceProduct[] = [
         },
         {
           name: "Bread & Porridge",
-          multi: false,
+          multi: true,
+          required: false,
+          minSelections: 0,
+          maxSelections: 3,
+          allowQuantities: true,
+          minQtyPerOption: 1,
+          maxQtyPerOption: 3,
           options: [
             { label: "Toasted tea bread", priceGhs: 8 },
             { label: "Hausa koko cup", priceGhs: 15 },
@@ -334,7 +357,13 @@ export const MARKETPLACE_PRODUCTS: MarketplaceProduct[] = [
       groups: [
         {
           name: "Protein",
-          multi: false,
+          multi: true,
+          required: false,
+          minSelections: 0,
+          maxSelections: 3,
+          allowQuantities: true,
+          minQtyPerOption: 1,
+          maxQtyPerOption: 3,
           options: [
             { label: "No extra protein", priceGhs: 0 },
             { label: "Grilled chicken", priceGhs: 25 },
@@ -345,6 +374,12 @@ export const MARKETPLACE_PRODUCTS: MarketplaceProduct[] = [
         {
           name: "Toppings",
           multi: true,
+          required: false,
+          minSelections: 0,
+          maxSelections: 4,
+          allowQuantities: true,
+          minQtyPerOption: 1,
+          maxQtyPerOption: 4,
           options: [
             { label: "Avocado", priceGhs: 12 },
             { label: "Sweetcorn", priceGhs: 6 },
@@ -355,6 +390,10 @@ export const MARKETPLACE_PRODUCTS: MarketplaceProduct[] = [
         {
           name: "Dressing",
           multi: false,
+          required: true,
+          minSelections: 1,
+          maxSelections: 1,
+          allowQuantities: false,
           options: [
             { label: "Honey mustard", priceGhs: 5 },
             { label: "Citrus vinaigrette", priceGhs: 5 },
@@ -381,6 +420,10 @@ export const MARKETPLACE_PRODUCTS: MarketplaceProduct[] = [
         {
           name: "Bread",
           multi: false,
+          required: true,
+          minSelections: 1,
+          maxSelections: 1,
+          allowQuantities: false,
           options: [
             { label: "Soft Tea Bread", priceGhs: 0 },
             { label: "Whole Wheat", priceGhs: 4 },
@@ -390,6 +433,12 @@ export const MARKETPLACE_PRODUCTS: MarketplaceProduct[] = [
         {
           name: "Fillings",
           multi: true,
+          required: true,
+          minSelections: 1,
+          maxSelections: 4,
+          allowQuantities: true,
+          minQtyPerOption: 1,
+          maxQtyPerOption: 4,
           options: [
             { label: "Grilled chicken", priceGhs: 25 },
             { label: "Sardine & onion", priceGhs: 14 },
@@ -400,6 +449,12 @@ export const MARKETPLACE_PRODUCTS: MarketplaceProduct[] = [
         {
           name: "Extras",
           multi: true,
+          required: false,
+          minSelections: 0,
+          maxSelections: 3,
+          allowQuantities: true,
+          minQtyPerOption: 1,
+          maxQtyPerOption: 4,
           options: [
             { label: "Avocado", priceGhs: 12 },
             { label: "House shito mayo", priceGhs: 5 },

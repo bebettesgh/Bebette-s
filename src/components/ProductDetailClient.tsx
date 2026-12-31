@@ -7,6 +7,11 @@ import { DishArt } from "@/components/DishArt";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
 import {
+  formatBuilderSelections,
+  validateBuilderSelections,
+  type BuilderSelections,
+} from "@/lib/catalogPricing";
+import {
   getCategoryBySlug,
   getProductImageUrl,
   type MarketplaceCategoryMeta,
@@ -33,69 +38,99 @@ export default function ProductDetailClient({
   const [qty, setQty] = useState(1);
   const [addedBanner, setAddedBanner] = useState("");
 
-  // Custom builder selections
-  const [singleChoices, setSingleChoices] = useState<Record<string, number>>(() => {
-    const init: Record<string, number> = {};
+  // Custom builder selections: groupName -> optionLabel -> quantity
+  const [builderSelections, setBuilderSelections] = useState<BuilderSelections>(() => {
+    const init: BuilderSelections = {};
     product.builder?.groups.forEach((g) => {
-      if (!g.multi && g.options.length > 0) init[g.name] = 0;
+      const groupSel: Record<string, number> = {};
+      const availableOpts = g.options.filter((o) => o.isAvailable !== false);
+      if (!g.multi && availableOpts.length > 0 && (g.required || !g.allowQuantities)) {
+        groupSel[availableOpts[0].label] = g.minQtyPerOption ?? 1;
+      } else if (g.required && availableOpts.length > 0) {
+        const needed = Math.max(1, g.minSelections ?? 1);
+        for (const opt of availableOpts.slice(0, needed)) {
+          groupSel[opt.label] = g.minQtyPerOption ?? 1;
+        }
+      }
+      init[g.name] = groupSel;
     });
     return init;
   });
-  const [multiChoices, setMultiChoices] = useState<Record<string, number[]>>({});
 
   const selectedSku = product.skus.find((s) => s.id === selectedSkuId) || null;
   const skuIndex = product.skus.findIndex((s) => s.id === selectedSkuId);
 
-  const builderExtrasPrice = useMemo(() => {
-    if (!product.builder) return 0;
-    let total = 0;
-    for (const group of product.builder.groups) {
-      if (!group.multi) {
-        const idx = singleChoices[group.name] ?? 0;
-        total += group.options[idx]?.priceGhs ?? 0;
-      } else {
-        const indices = multiChoices[group.name] ?? [];
-        indices.forEach((idx) => {
-          total += group.options[idx]?.priceGhs ?? 0;
-        });
-      }
+  const builderValidation = useMemo(() => {
+    if (!product.builder) {
+      return { valid: true, errors: [] as string[], unitPriceGhs: selectedSku?.priceGhs ?? 0 };
     }
-    return total;
-  }, [product.builder, singleChoices, multiChoices]);
+    return validateBuilderSelections(product.builder, builderSelections);
+  }, [product.builder, builderSelections, selectedSku]);
 
   const unitPrice = selectedSku
-    ? (product.builder ? product.builder.basePriceGhs + builderExtrasPrice : selectedSku.priceGhs)
+    ? (product.builder ? builderValidation.unitPriceGhs : selectedSku.priceGhs)
     : null;
 
-  function toggleMulti(groupName: string, idx: number) {
-    setMultiChoices((prev) => {
-      const current = prev[groupName] ?? [];
-      const exists = current.includes(idx);
-      return {
-        ...prev,
-        [groupName]: exists ? current.filter((i) => i !== idx) : [...current, idx],
-      };
+  function setSingleOption(groupName: string, label: string, minQty = 1, allowDeselect = false) {
+    setBuilderSelections((prev) => {
+      const current = prev[groupName] ?? {};
+      if (allowDeselect && (current[label] ?? 0) > 0) {
+        return { ...prev, [groupName]: {} };
+      }
+      return { ...prev, [groupName]: { [label]: minQty } };
+    });
+  }
+
+  function adjustOptionQty(
+    groupName: string,
+    label: string,
+    delta: number,
+    rules: {
+      multi: boolean;
+      allowQuantities?: boolean;
+      maxSelections?: number;
+      minQtyPerOption?: number;
+      maxQtyPerOption?: number;
+    }
+  ) {
+    setBuilderSelections((prev) => {
+      const current = { ...(prev[groupName] ?? {}) };
+      const curQty = current[label] ?? 0;
+      const minQty = rules.minQtyPerOption ?? 1;
+      const maxQty = rules.allowQuantities ? (rules.maxQtyPerOption ?? 99) : 1;
+
+      let nextQty = curQty + delta;
+      if (curQty === 0 && delta > 0) {
+        const distinctSelected = Object.values(current).filter((q) => q > 0).length;
+        if (!rules.multi && distinctSelected >= 1) {
+          // Single-select replacement
+          return { ...prev, [groupName]: { [label]: Math.min(maxQty, minQty) } };
+        }
+        if (rules.maxSelections !== undefined && distinctSelected >= rules.maxSelections) {
+          return prev;
+        }
+        nextQty = Math.min(maxQty, Math.max(minQty, delta));
+      } else if (delta < 0 && nextQty < minQty) {
+        nextQty = 0;
+      } else {
+        nextQty = Math.max(0, Math.min(maxQty, nextQty));
+      }
+
+      if (nextQty <= 0) {
+        delete current[label];
+      } else {
+        current[label] = nextQty;
+      }
+      return { ...prev, [groupName]: current };
     });
   }
 
   function handleAdd() {
     if (!selectedSku || unitPrice === null || !product.isAvailable || !isSkuOrderable(selectedSku)) return;
-    let customNotes: string | undefined;
-    if (product.builder) {
-      const parts: string[] = [];
-      for (const group of product.builder.groups) {
-        if (!group.multi) {
-          const opt = group.options[singleChoices[group.name] ?? 0];
-          if (opt) parts.push(`${group.name}: ${opt.label}`);
-        } else {
-          const labels = (multiChoices[group.name] ?? [])
-            .map((i) => group.options[i]?.label)
-            .filter(Boolean);
-          if (labels.length > 0) parts.push(`${group.name}: ${labels.join(", ")}`);
-        }
-      }
-      customNotes = parts.join(" | ");
-    }
+    if (product.builder && !builderValidation.valid) return;
+    const customNotes = product.builder
+      ? formatBuilderSelections(product.builder, builderSelections)
+      : undefined;
 
     addItem({
       skuId: selectedSku.id,
@@ -105,7 +140,7 @@ export default function ProductDetailClient({
       unitPriceGhs: unitPrice,
       quantity: qty,
       maxStock: selectedSku.stock ?? null,
-      customNotes,
+      customNotes: customNotes || undefined,
     });
     setAddedBanner(`Added ${qty}× ${product.name} (${selectedSku.label}) to your cart.`);
   }
@@ -189,33 +224,166 @@ export default function ProductDetailClient({
                   <p className="note" style={{ margin: 0 }}>
                     Base: <strong>{product.builder.baseLabel}</strong> (GHS {product.builder.basePriceGhs})
                   </p>
-                  {product.builder.groups.map((group) => (
-                    <div key={group.name}>
-                      <strong style={{ display: "block", marginBottom: 6 }}>{group.name}</strong>
-                      <div className="chips">
-                        {group.options.map((opt, idx) => {
-                          const pressed = group.multi
-                            ? (multiChoices[group.name] ?? []).includes(idx)
-                            : (singleChoices[group.name] ?? 0) === idx;
-                          return (
-                            <button
-                              key={opt.label}
-                              type="button"
-                              className="chip"
-                              aria-pressed={pressed}
-                              onClick={() =>
-                                group.multi
-                                  ? toggleMulti(group.name, idx)
-                                  : setSingleChoices((p) => ({ ...p, [group.name]: idx }))
-                              }
-                            >
-                              {opt.label} (+GHS {opt.priceGhs})
-                            </button>
-                          );
-                        })}
+                  {product.builder.groups.map((group) => {
+                    const groupSel = builderSelections[group.name] ?? {};
+                    const selectedCount = Object.values(groupSel).filter((q) => q > 0).length;
+                    const rulesParts: string[] = [];
+                    if (group.required) rulesParts.push("Required");
+                    if (group.multi) {
+                      rulesParts.push(
+                        group.maxSelections ? `Up to ${group.maxSelections} options` : "Multiple options"
+                      );
+                    } else {
+                      rulesParts.push("Choose 1");
+                    }
+                    if (group.allowQuantities) {
+                      rulesParts.push(
+                        group.maxQtyPerOption
+                          ? `Max ${group.maxQtyPerOption} portions each`
+                          : "Portions allowed"
+                      );
+                    }
+
+                    return (
+                      <div key={group.name}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
+                          <strong>{group.name}</strong>
+                          <span className="note" style={{ fontSize: 12 }}>
+                            {rulesParts.join(" · ")}
+                          </span>
+                        </div>
+                        <div className="chips" style={{ gap: 8 }}>
+                          {group.options.map((opt) => {
+                            const optQty = groupSel[opt.label] ?? 0;
+                            const isUnavailable = opt.isAvailable === false;
+
+                            if (!group.multi && !group.allowQuantities) {
+                              return (
+                                <button
+                                  key={opt.label}
+                                  type="button"
+                                  className="chip"
+                                  aria-pressed={optQty > 0}
+                                  disabled={isUnavailable}
+                                  onClick={() =>
+                                    setSingleOption(
+                                      group.name,
+                                      opt.label,
+                                      group.minQtyPerOption ?? 1,
+                                      !group.required
+                                    )
+                                  }
+                                >
+                                  {opt.label} (+GHS {opt.priceGhs})
+                                  {isUnavailable ? " (Unavailable)" : ""}
+                                </button>
+                              );
+                            }
+
+                            const atSelectionLimit =
+                              optQty === 0 &&
+                              group.multi &&
+                              group.maxSelections !== undefined &&
+                              selectedCount >= group.maxSelections;
+                            const maxPerOpt =
+                              group.allowQuantities && opt.priceGhs > 0
+                                ? (group.maxQtyPerOption ?? 99)
+                                : 1;
+                            const showSteppers = Boolean(group.allowQuantities) && opt.priceGhs > 0;
+
+                            return (
+                              <div
+                                key={opt.label}
+                                className="chip"
+                                aria-pressed={optQty > 0}
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: 8,
+                                  padding: "6px 10px",
+                                  opacity: isUnavailable ? 0.5 : 1,
+                                }}
+                              >
+                                <button
+                                  type="button"
+                                  disabled={isUnavailable || (optQty === 0 && atSelectionLimit)}
+                                  onClick={() =>
+                                    adjustOptionQty(
+                                      group.name,
+                                      opt.label,
+                                      optQty > 0 ? (showSteppers ? 1 : -optQty) : 1,
+                                      group
+                                    )
+                                  }
+                                  style={{
+                                    background: "none",
+                                    border: "none",
+                                    padding: 0,
+                                    color: "inherit",
+                                    font: "inherit",
+                                    cursor: isUnavailable ? "not-allowed" : "pointer",
+                                    textAlign: "left",
+                                  }}
+                                >
+                                  {opt.label} (+GHS {opt.priceGhs})
+                                  {isUnavailable ? " (Unavailable)" : ""}
+                                </button>
+
+                                {showSteppers ? (
+                                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                                    <button
+                                      type="button"
+                                      aria-label={`Decrease ${opt.label}`}
+                                      disabled={isUnavailable || optQty <= 0}
+                                      onClick={() => adjustOptionQty(group.name, opt.label, -1, group)}
+                                      style={{
+                                        width: 24,
+                                        height: 24,
+                                        borderRadius: "50%",
+                                        border: "1px solid currentColor",
+                                        background: "transparent",
+                                        color: "inherit",
+                                        cursor: optQty > 0 ? "pointer" : "default",
+                                        lineHeight: 1,
+                                      }}
+                                    >
+                                      −
+                                    </button>
+                                    <strong style={{ minWidth: 16, textAlign: "center" }}>{optQty}</strong>
+                                    <button
+                                      type="button"
+                                      aria-label={`Increase ${opt.label}`}
+                                      disabled={isUnavailable || atSelectionLimit || optQty >= maxPerOpt}
+                                      onClick={() => adjustOptionQty(group.name, opt.label, 1, group)}
+                                      style={{
+                                        width: 24,
+                                        height: 24,
+                                        borderRadius: "50%",
+                                        border: "1px solid currentColor",
+                                        background: "transparent",
+                                        color: "inherit",
+                                        cursor: !isUnavailable && !atSelectionLimit && optQty < maxPerOpt ? "pointer" : "default",
+                                        lineHeight: 1,
+                                      }}
+                                    >
+                                      +
+                                    </button>
+                                  </span>
+                                ) : (
+                                  optQty > 0 && <strong>✓</strong>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
+                  {!builderValidation.valid && (
+                    <p className="bd hot" style={{ margin: 0 }}>
+                      {builderValidation.errors[0]}
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -266,7 +434,12 @@ export default function ProductDetailClient({
                   <button
                     type="button"
                     className="btn"
-                    disabled={!selectedSku || !product.isAvailable || !isSkuOrderable(selectedSku)}
+                    disabled={
+                      !selectedSku ||
+                      !product.isAvailable ||
+                      !isSkuOrderable(selectedSku) ||
+                      (Boolean(product.builder) && !builderValidation.valid)
+                    }
                     onClick={handleAdd}
                   >
                     {!product.isAvailable || (selectedSku && !isSkuOrderable(selectedSku))
