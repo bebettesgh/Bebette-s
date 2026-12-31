@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import AdminRefundPanel from "@/components/admin/AdminRefundPanel";
 import type { AdminOrder } from "@/components/admin/adminTypes";
 
 interface AdminPaymentsPanelProps {
   orders: AdminOrder[];
   onUpdateStatus: (orderId: string, status: string, note?: string) => Promise<void>;
   onExpireOverdue: () => Promise<void>;
+  onRefresh: () => Promise<void>;
 }
 
 type PaymentFilter = "ALL" | "PAYMENT_SUBMITTED" | "PENDING_PAYMENT" | "VERIFIED" | "TERMINATED";
@@ -24,6 +26,7 @@ export default function AdminPaymentsPanel({
   orders,
   onUpdateStatus,
   onExpireOverdue,
+  onRefresh,
 }: AdminPaymentsPanelProps) {
   const [filter, setFilter] = useState<PaymentFilter>("PAYMENT_SUBMITTED");
   const [cancelNotes, setCancelNotes] = useState<Record<string, string>>({});
@@ -201,6 +204,7 @@ export default function AdminPaymentsPanel({
                             Verify &amp; Confirm
                           </button>
                         )}
+                        <AdminRefundPanel order={order} onRecorded={onRefresh} />
                         {(isSubmitted || isOutstanding) && (
                           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                             <input

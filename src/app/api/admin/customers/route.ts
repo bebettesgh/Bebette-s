@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdminRole } from "@/lib/adminAuth";
+import { summarizeLoyaltyOrders } from "@/lib/loyalty";
 import { prisma } from "@/lib/prisma";
 
 const CONFIRMED_STATUSES = new Set([
@@ -26,6 +27,8 @@ export async function GET(req: Request) {
           fulfillmentType: true,
           status: true,
           totalGhs: true,
+          paymentConfirmedAt: true,
+          refundedAmountGhs: true,
           createdAt: true,
         },
         orderBy: { createdAt: "desc" },
@@ -61,6 +64,12 @@ export async function GET(req: Request) {
         isRepeatCustomer: boolean;
         lastOrderAt: string | null;
         lastOrderReference: string | null;
+        _loyaltyInputs: Array<{
+          status: string;
+          totalGhs: number;
+          paymentConfirmedAt: Date | null;
+          refundedAmountGhs: number;
+        }>;
         orders: Array<{
           id: string;
           reference: string;
@@ -95,18 +104,25 @@ export async function GET(req: Request) {
         isRepeatCustomer: false,
         lastOrderAt: o.createdAt.toISOString(),
         lastOrderReference: o.reference,
+        _loyaltyInputs: [],
         orders: [],
         reservations: [],
       };
 
       existing.totalOrders += 1;
+      existing._loyaltyInputs.push({
+        status: o.status,
+        totalGhs: o.totalGhs,
+        paymentConfirmedAt: o.paymentConfirmedAt,
+        refundedAmountGhs: o.refundedAmountGhs,
+      });
       if (CONFIRMED_STATUSES.has(o.status)) {
         existing.confirmedOrders += 1;
-        existing.totalSpendGhs += o.totalGhs;
+        existing.totalSpendGhs += Math.max(0, o.totalGhs - o.refundedAmountGhs);
       } else if (o.status === "CANCELLED" || o.status === "EXPIRED") {
         existing.cancelledOrExpiredOrders += 1;
       }
-      existing.loyaltyPoints = Math.floor(existing.totalSpendGhs / 10);
+      existing.loyaltyPoints = summarizeLoyaltyOrders(existing._loyaltyInputs).points;
       existing.isRepeatCustomer = existing.totalOrders > 1;
       existing.orders.push({
         id: o.id,
@@ -134,6 +150,7 @@ export async function GET(req: Request) {
         isRepeatCustomer: false,
         lastOrderAt: null,
         lastOrderReference: null,
+        _loyaltyInputs: [],
         orders: [],
         reservations: [],
       };
@@ -152,10 +169,12 @@ export async function GET(req: Request) {
       byPhone.set(key, existing);
     }
 
-    const customers = Array.from(byPhone.values()).sort((a, b) => {
-      if (b.totalSpendGhs !== a.totalSpendGhs) return b.totalSpendGhs - a.totalSpendGhs;
-      return b.totalOrders - a.totalOrders;
-    });
+    const customers = Array.from(byPhone.values())
+      .map(({ _loyaltyInputs: _unused, ...rest }) => rest)
+      .sort((a, b) => {
+        if (b.totalSpendGhs !== a.totalSpendGhs) return b.totalSpendGhs - a.totalSpendGhs;
+        return b.totalOrders - a.totalOrders;
+      });
 
     return NextResponse.json({ customers });
   } catch {

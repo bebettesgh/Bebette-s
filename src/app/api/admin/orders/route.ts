@@ -84,6 +84,9 @@ function redactOrderForRole(order: Record<string, unknown>, role: "admin" | "sup
     paymentMethod,
     paymentProofUrl,
     paymentDeadline,
+    paymentConfirmedAt,
+    refundedAmountGhs,
+    refunds,
     inventoryStatus,
     cancellationReason,
     availabilityReviewDeadline,
@@ -110,6 +113,9 @@ function redactOrderForRole(order: Record<string, unknown>, role: "admin" | "sup
       paymentMethod,
       paymentProofUrl,
       paymentDeadline,
+      paymentConfirmedAt,
+      refundedAmountGhs,
+      ...(Array.isArray(refunds) ? { refunds } : {}),
       inventoryStatus,
       cancellationReason,
       availabilityReviewDeadline,
@@ -194,6 +200,8 @@ export async function GET(req: Request) {
         paymentProofUrl: isAdmin,
         paymentScreenshotPath: isAdmin,
         paymentDeadline: isAdmin,
+        paymentConfirmedAt: isAdmin,
+        refundedAmountGhs: isAdmin,
         inventoryStatus: isAdmin,
         cancellationReason: isAdmin,
         availabilityReviewDeadline: isAdmin || isSupervisor,
@@ -211,6 +219,7 @@ export async function GET(req: Request) {
         amendments: isAdmin || isSupervisor
           ? { include: { items: true }, orderBy: { revisionNumber: "desc" } }
           : false,
+        refunds: isAdmin ? { orderBy: { createdAt: "desc" } } : false,
         trackingEvents: { orderBy: { createdAt: "desc" } },
       },
       orderBy: { createdAt: "desc" },
@@ -279,6 +288,234 @@ export async function PATCH(req: Request) {
         expiredAmendmentReferences: amendmentExpiry.expiredReferences,
         escalatedFinalConfirmCount: finalConfirm.escalatedCount,
         expiredFinalConfirmCount: finalConfirm.expiredCount,
+      });
+    }
+
+    if (body.action === "RECORD_REFUND") {
+      if (auth.role !== "admin") {
+        return NextResponse.json(
+          { error: "Only administrators can record administrative refunds." },
+          { status: 403 }
+        );
+      }
+
+      const refundOrderId = typeof body.orderId === "string" ? body.orderId.trim() : "";
+      const idempotencyKey =
+        typeof body.idempotencyKey === "string" ? body.idempotencyKey.trim() : "";
+      const amountGhs = Number(body.amountGhs);
+      const refundReason = typeof body.reason === "string" ? body.reason.trim() : "";
+
+      if (!refundOrderId || !idempotencyKey) {
+        return NextResponse.json(
+          { error: "orderId and idempotencyKey are required." },
+          { status: 400 }
+        );
+      }
+      if (!Number.isInteger(amountGhs) || amountGhs <= 0) {
+        return NextResponse.json(
+          { error: "Refund amount must be a positive whole-number GHS amount." },
+          { status: 400 }
+        );
+      }
+      if (!refundReason) {
+        return NextResponse.json(
+          { error: "An administrative refund reason is required." },
+          { status: 400 }
+        );
+      }
+
+      const actorDisplay = auth.actor.fullName || auth.actor.username || auth.role;
+
+      const runRefundTx = async () =>
+        prisma.$transaction(async (tx) => {
+          const existingRefund = await tx.orderRefund.findUnique({
+            where: {
+              orderId_idempotencyKey: { orderId: refundOrderId, idempotencyKey },
+            },
+          });
+
+          if (existingRefund) {
+            if (
+              existingRefund.amountGhs !== amountGhs ||
+              existingRefund.reason !== refundReason
+            ) {
+              return {
+                error:
+                  "Idempotency key already used for this order with a different refund amount or reason.",
+                status: 409 as const,
+              };
+            }
+            const currentOrder = await tx.order.findUnique({
+              where: { id: refundOrderId },
+              include: {
+                items: true,
+                refunds: { orderBy: { createdAt: "desc" } },
+                trackingEvents: { orderBy: { createdAt: "desc" } },
+              },
+            });
+            return {
+              order: currentOrder!,
+              refund: existingRefund,
+              idempotent: true as const,
+            };
+          }
+
+          const existingOrder = await tx.order.findUnique({
+            where: { id: refundOrderId },
+          });
+          if (!existingOrder) {
+            return { error: "Order not found.", status: 404 as const };
+          }
+          if (existingOrder.status !== "COMPLETED") {
+            return {
+              error: `Administrative refunds can only be recorded on COMPLETED orders (current status: ${existingOrder.status}).`,
+              status: 400 as const,
+            };
+          }
+          if (!existingOrder.paymentConfirmedAt) {
+            return {
+              error: "Administrative refunds require confirmed payment on the order.",
+              status: 400 as const,
+            };
+          }
+          const remainingGhs = existingOrder.totalGhs - existingOrder.refundedAmountGhs;
+          if (amountGhs > remainingGhs) {
+            return {
+              error: `Refund amount (GHS ${amountGhs}) exceeds remaining refundable balance (GHS ${remainingGhs}).`,
+              status: 400 as const,
+            };
+          }
+
+          const nextRefundedTotal = existingOrder.refundedAmountGhs + amountGhs;
+          const claimed = await tx.order.updateMany({
+            where: {
+              id: refundOrderId,
+              status: "COMPLETED",
+              refundedAmountGhs: existingOrder.refundedAmountGhs,
+            },
+            data: { refundedAmountGhs: nextRefundedTotal },
+          });
+          if (claimed.count !== 1) {
+            return {
+              error: "Order refund state changed concurrently. Please refresh and try again.",
+              status: 409 as const,
+            };
+          }
+
+          const refund = await tx.orderRefund.create({
+            data: {
+              orderId: refundOrderId,
+              idempotencyKey,
+              amountGhs,
+              reason: refundReason,
+              actorId: auth.actor.userId ?? null,
+              actorRole: auth.role,
+              actorLabel: actorDisplay,
+            },
+          });
+
+          await tx.trackingEvent.create({
+            data: {
+              orderId: refundOrderId,
+              status: existingOrder.status,
+              note: `Administrative refund recorded (GHS ${amountGhs} of GHS ${existingOrder.totalGhs}) by ${actorDisplay}: ${refundReason}. (Record only — no automated transfer.)`,
+            },
+          });
+
+          await tx.auditLog.create({
+            data: {
+              actorId: auth.actor.userId ?? null,
+              actorRole: auth.role,
+              actorLabel: actorDisplay,
+              action: "ORDER_REFUND_RECORDED",
+              entityType: "Order",
+              entityId: refundOrderId,
+              entityName: existingOrder.reference,
+              previousValue: `refundedGhs=${existingOrder.refundedAmountGhs}`,
+              newValue: `refundedGhs=${nextRefundedTotal} (+${amountGhs})`,
+              reason: refundReason,
+              approvalStatus: "APPROVED",
+            },
+          });
+
+          const updatedOrder = await tx.order.findUnique({
+            where: { id: refundOrderId },
+            include: {
+              items: true,
+              refunds: { orderBy: { createdAt: "desc" } },
+              trackingEvents: { orderBy: { createdAt: "desc" } },
+            },
+          });
+
+          return {
+            order: updatedOrder!,
+            refund,
+            idempotent: false as const,
+          };
+        });
+
+      let refundOutcome: Awaited<ReturnType<typeof runRefundTx>>;
+      try {
+        refundOutcome = await runRefundTx();
+      } catch (err: unknown) {
+        const code =
+          typeof err === "object" && err && "code" in err
+            ? (err as { code?: string }).code
+            : "";
+        if (code === "P2002") {
+          const existingRefund = await prisma.orderRefund.findUnique({
+            where: {
+              orderId_idempotencyKey: { orderId: refundOrderId, idempotencyKey },
+            },
+          });
+          if (existingRefund) {
+            if (
+              existingRefund.amountGhs !== amountGhs ||
+              existingRefund.reason !== refundReason
+            ) {
+              return NextResponse.json(
+                {
+                  error:
+                    "Idempotency key already used for this order with a different refund amount or reason.",
+                },
+                { status: 409 }
+              );
+            }
+            const currentOrder = await prisma.order.findUnique({
+              where: { id: refundOrderId },
+              include: {
+                items: true,
+                refunds: { orderBy: { createdAt: "desc" } },
+                trackingEvents: { orderBy: { createdAt: "desc" } },
+              },
+            });
+            return NextResponse.json({
+              order: redactOrderForRole(
+                currentOrder as unknown as Record<string, unknown>,
+                auth.role
+              ),
+              refund: existingRefund,
+              idempotent: true,
+            });
+          }
+        }
+        throw err;
+      }
+
+      if ("error" in refundOutcome) {
+        return NextResponse.json(
+          { error: refundOutcome.error },
+          { status: refundOutcome.status }
+        );
+      }
+
+      return NextResponse.json({
+        order: redactOrderForRole(
+          refundOutcome.order as unknown as Record<string, unknown>,
+          auth.role
+        ),
+        refund: refundOutcome.refund,
+        idempotent: refundOutcome.idempotent,
       });
     }
 
@@ -854,7 +1091,12 @@ export async function PATCH(req: Request) {
       } else {
         const claimed = await tx.order.updateMany({
           where: { id: orderId, status: existing.status },
-          data: { status },
+          data: {
+            status,
+            ...(status === "CONFIRMED"
+              ? { paymentConfirmedAt: existing.paymentConfirmedAt ?? new Date() }
+              : {}),
+          },
         });
         if (claimed.count !== 1) {
           return { conflict: true as const };

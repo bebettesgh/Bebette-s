@@ -111,7 +111,9 @@ model Order {
   whatsappAcknowledgedAt     DateTime?       @map("whatsapp_acknowledged_at")
   paymentProofUrl            String?
   paymentScreenshotPath      String?         @map("payment_screenshot_path")
-  paymentMethod   String?
+  paymentMethod              String?
+  paymentConfirmedAt         DateTime?       @map("payment_confirmed_at")
+  refundedAmountGhs          Int             @default(0) @map("refunded_amount_ghs")
   orderType          String          @default("STANDARD") // "STANDARD" | "DAILY_LUNCH" | "MIXED"
   lunchMenuDate      String?
   inventoryStatus    String          @default("NONE") @map("inventory_status") // "NONE" | "RESERVED" | "COMMITTED" | "RELEASED"
@@ -123,9 +125,27 @@ model Order {
   cancellationReason String?         @map("cancellation_reason")
   items              OrderItem[]
   amendments         OrderAmendment[]
+  refunds            OrderRefund[]
   trackingEvents  TrackingEvent[]
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
+}
+
+model OrderRefund {
+  id             String   @id @default(cuid())
+  orderId        String   @map("order_id")
+  order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  idempotencyKey String   @map("idempotency_key")
+  amountGhs      Int      @map("amount_ghs")
+  reason         String
+  actorId        String?  @map("actor_id")
+  actorRole      String   @map("actor_role")
+  actorLabel     String?  @map("actor_label")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@unique([orderId, idempotencyKey])
+  @@index([orderId])
+  @@map("order_refund")
 }
 
 model OrderItem {

@@ -53,6 +53,16 @@ export interface AdminOrderAmendment {
   items: AdminOrderAmendmentItem[];
 }
 
+export interface AdminOrderRefund {
+  id: string;
+  idempotencyKey: string;
+  amountGhs: number;
+  reason: string;
+  actorRole: string;
+  actorLabel?: string | null;
+  createdAt: string;
+}
+
 export interface AdminTrackingEvent {
   id: string;
   status: string;
@@ -75,6 +85,9 @@ export interface AdminOrder {
   paymentProofUrl: string | null;
   hasPaymentScreenshot?: boolean;
   paymentDeadline?: string | null;
+  paymentConfirmedAt?: string | null;
+  refundedAmountGhs?: number;
+  refunds?: AdminOrderRefund[];
   availabilityReviewDeadline?: string | null;
   availabilityConfirmedAt?: string | null;
   availabilityEscalatedAt?: string | null;

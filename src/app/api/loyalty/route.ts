@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { summarizeLoyaltyOrders } from "@/lib/loyalty";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(req: Request) {
@@ -12,17 +13,21 @@ export async function GET(req: Request) {
   try {
     const orders = await prisma.order.findMany({
       where: { customerPhone: phone },
-      select: { totalGhs: true, status: true },
+      select: {
+        status: true,
+        totalGhs: true,
+        paymentConfirmedAt: true,
+        refundedAmountGhs: true,
+      },
     });
 
-    const totalSpentGhs = orders.reduce((sum, o) => sum + o.totalGhs, 0);
-    const points = Math.floor(totalSpentGhs / 10);
+    const summary = summarizeLoyaltyOrders(orders);
 
     return NextResponse.json({
       phone,
-      orderCount: orders.length,
-      totalSpentGhs,
-      points,
+      orderCount: summary.eligibleOrderCount,
+      totalSpentGhs: summary.eligibleSpendGhs,
+      points: summary.points,
     });
   } catch {
     return NextResponse.json({

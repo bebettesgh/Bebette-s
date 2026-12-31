@@ -606,6 +606,7 @@ export default function AdminDashboard() {
                     orders={orders}
                     onUpdateStatus={updateOrderStatus}
                     onExpireOverdue={expireOverdueNow}
+                    onRefresh={loadAll}
                   />
                 )}
 

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { CatalogProductEntry } from "@/components/AdminCatalogPanel";
 import OrderAmendmentEditor, { type EditorLunchItem } from "@/components/OrderAmendmentEditor";
+import AdminRefundPanel from "@/components/admin/AdminRefundPanel";
 import type { AdminOrder } from "@/components/admin/adminTypes";
 
 interface AdminOrdersPanelProps {
@@ -351,6 +352,8 @@ export default function AdminOrdersPanel({
                         ))}
                       </div>
                     )}
+
+                    <AdminRefundPanel order={order} onRecorded={onRefresh} />
                   </div>
                 )}
               </div>
